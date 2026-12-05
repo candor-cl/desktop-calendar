@@ -60,6 +60,11 @@ async fn save_event(id: Option<String>, date: String, end_date: String, summary:
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
+            #[cfg(windows)]
+            if let Some(Ok(h)) = app.get_webview_window("main").map(|w| w.hwnd()) {
+                desktop::pin_bottom(windows::Win32::Foundation::HWND(h.0 as _));
+            }
+            #[cfg(not(windows))]
             let _ = app.get_webview_window("main");
             Ok(())
         })

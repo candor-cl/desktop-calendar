@@ -135,6 +135,31 @@ mod win {
         }
     }
 
+    /// 항상 맨 아래에 고정. 클릭해서 활성화돼도 다른 창 위로 올라오지 않게
+    /// 창이 Z 순서를 바꾸려 할 때(WM_WINDOWPOSCHANGING) 끼어들어 HWND_BOTTOM 으로 돌려놓는다.
+    /// https://learn.microsoft.com/windows/win32/winmsg/wm-windowposchanging
+    /// https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-windowpos
+    /// https://learn.microsoft.com/windows/win32/api/commctrl/nf-commctrl-setwindowsubclass
+    pub fn pin_bottom(hwnd: HWND) {
+        use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+        use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_WINDOWPOSCHANGING,
+        };
+        unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _d: usize) -> LRESULT {
+            if msg == WM_WINDOWPOSCHANGING {
+                let pos = unsafe { &mut *(lp.0 as *mut WINDOWPOS) };
+                pos.hwndInsertAfter = HWND_BOTTOM;
+                pos.flags &= !SWP_NOZORDER;
+            }
+            unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
+        }
+        unsafe {
+            let _ = SetWindowSubclass(hwnd, Some(proc), 1, 0);
+            let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+
     /// 주 모니터의 작업 영역(작업 표시줄 제외).
     /// https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow
     pub fn work_area() -> Rect {
