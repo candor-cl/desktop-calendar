@@ -68,24 +68,71 @@ async function load() {
   render();
 }
 
-// 아이콘과 겹치는 칸은 숨기고, 그 자리만큼 창에 구멍을 뚫어 클릭이 아이콘으로 가게 한다.
+// 칸은 그대로 두고, 아이콘이 있는 자리만 작게 구멍을 뚫는다(아이콘이 보이고 클릭도 됨).
+// 아이콘이 걸친 칸은 글자를 아이콘 반대쪽으로 밀어 겹치지 않게 한다.
 async function avoidIcons() {
   const dpr = window.devicePixelRatio;
   const icons = await invoke("desktop_icons").catch(() => []);
-  const holes = [];
+  const P = 4;
+  const holes = icons.map((i) => ({ x: i.x - P, y: i.y - P, w: i.w + 2 * P, h: i.h + 2 * P }));
   for (const cell of document.querySelectorAll(".day")) {
     const b = cell.getBoundingClientRect();
-    const r = { x: Math.round(b.left * dpr), y: Math.round(b.top * dpr), w: Math.round(b.width * dpr), h: Math.round(b.height * dpr) };
-    const hit = icons.some((i) => i.x < r.x + r.w && r.x < i.x + i.w && i.y < r.y + r.h && r.y < i.y + i.h);
-    cell.classList.toggle("blocked", hit);
-    if (hit) holes.push(r);
+    const r = { x: b.left * dpr, y: b.top * dpr, w: b.width * dpr, h: b.height * dpr };
+    let left = 0, right = 0;
+    for (const i of holes) {
+      const ox = Math.min(r.x + r.w, i.x + i.w) - Math.max(r.x, i.x);
+      const oy = Math.min(r.y + r.h, i.y + i.h) - Math.max(r.y, i.y);
+      if (ox <= 0 || oy <= 0) continue;
+      if (i.x + i.w / 2 > r.x + r.w / 2) right = Math.max(right, ox / dpr);
+      else left = Math.max(left, ox / dpr);
+    }
+    cell.style.paddingLeft = left ? left + 4 + "px" : "";
+    cell.style.paddingRight = right ? right + 4 + "px" : "";
   }
   invoke("set_holes", { holes });
 }
 
+// 위치·크기 기억: 다시 켜도 둔 자리 그대로.
+const win = window.__TAURI__.window.getCurrentWindow();
+const { PhysicalPosition, PhysicalSize } = window.__TAURI__.dpi;
+async function restoreBounds() {
+  const b = JSON.parse(localStorage.getItem("bounds") || "null");
+  if (b) { await win.setPosition(new PhysicalPosition(b.x, b.y)); await win.setSize(new PhysicalSize(b.w, b.h)); }
+}
+let saveT;
+function saveBounds() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    const p = await win.outerPosition(), z = await win.innerSize();
+    localStorage.setItem("bounds", JSON.stringify({ x: p.x, y: p.y, w: z.width, h: z.height }));
+    avoidIcons();
+  }, 400);
+}
+win.onMoved(saveBounds);
+win.onResized(saveBounds);
+
+// 색상·투명도 설정
+function applyTheme() {
+  const t = JSON.parse(localStorage.getItem("theme") || '{"color":"#000000","alpha":30,"text":"#ffffff"}');
+  const [r, g, b] = [1, 3, 5].map((k) => parseInt(t.color.slice(k, k + 2), 16));
+  const st = document.documentElement.style;
+  st.setProperty("--cell", `rgba(${r},${g},${b},${t.alpha / 100})`);
+  st.setProperty("--bar", `rgba(${r},${g},${b},${Math.min(1, t.alpha / 100 + 0.2)})`);
+  st.setProperty("--text", t.text);
+  $("#c-color").value = t.color; $("#c-alpha").value = t.alpha; $("#c-text").value = t.text;
+}
+function saveTheme() {
+  localStorage.setItem("theme", JSON.stringify({ color: $("#c-color").value, alpha: +$("#c-alpha").value, text: $("#c-text").value }));
+  applyTheme();
+}
+for (const id of ["#c-color", "#c-alpha", "#c-text"]) $(id).addEventListener("input", saveTheme);
+$("#settings").onclick = () => ($("#panel").hidden = !$("#panel").hidden);
+applyTheme();
+restoreBounds();
+
 $("#prev").onclick = () => { cur.setMonth(cur.getMonth() - 1); load(); };
 $("#next").onclick = () => { cur.setMonth(cur.getMonth() + 1); load(); };
-$("#place").onclick = async () => { await invoke("auto_place"); setTimeout(avoidIcons, 300); };
+$("#place").onclick = async () => { await invoke("auto_place"); saveBounds(); };
 $("#login").onclick = async () => {
   status("브라우저에서 로그인하세요…");
   try { await invoke("gcal_login"); $("#login").hidden = true; load(); } catch (e) { status(String(e)); }

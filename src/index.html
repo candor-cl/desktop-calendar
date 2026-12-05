@@ -12,7 +12,13 @@
     <span id="status"></span>
     <button id="login" hidden>구글 로그인</button>
     <button id="place" title="아이콘 없는 빈 자리로 이동">빈 자리로</button>
+    <button id="settings" title="색상">🎨</button>
   </header>
+  <div id="panel" hidden>
+    <label>칸 색 <input type="color" id="c-color"></label>
+    <label>진하기 <input type="range" id="c-alpha" min="0" max="100"></label>
+    <label>글자 색 <input type="color" id="c-text"></label>
+  </div>
   <div id="dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
   <main id="grid"></main>
   <script src="main.js"></script>

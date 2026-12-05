@@ -1,21 +1,23 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: transparent; font: 13px "Malgun Gothic", system-ui, sans-serif; color: #fff; overflow: hidden; }
+html, body { margin: 0; height: 100%; background: transparent; font: 13px "Malgun Gothic", system-ui, sans-serif; color: var(--text, #fff); overflow: hidden; }
 body { display: flex; flex-direction: column; text-shadow: 0 1px 2px #000a; }
-header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #0006; border-radius: 8px 8px 0 0; }
+header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bar); border-radius: 8px 8px 0 0; }
 header h1 { font-size: 16px; margin: 0; flex: 1; }
-button { background: #fff2; color: #fff; border: 0; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+button { background: #fff2; color: inherit; border: 0; border-radius: 6px; padding: 3px 9px; cursor: pointer; }
 button:hover { background: #fff4; }
 #status { font-size: 11px; opacity: .8; }
 #dow, #grid { display: grid; grid-template-columns: repeat(7, 1fr); }
-#dow span { padding: 2px 6px; background: #0004; font-size: 11px; }
+#dow span { padding: 2px 6px; background: var(--bar); font-size: 11px; }
 #dow span:first-child { color: #ff8a8a; } #dow span:last-child { color: #8ab4ff; }
 #grid { flex: 1; grid-auto-rows: 1fr; }
-.day { background: #0003; border: 1px solid #fff1; padding: 3px 5px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
+.day { background: var(--cell); border: 1px solid #fff1; padding: 3px 5px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
 .day.other { opacity: .45; }
 .day.today { outline: 2px solid #ffd54a; outline-offset: -2px; }
-.day.blocked { visibility: hidden; } /* 아이콘 자리: 창에 구멍이 뚫림 */
 .num { font-size: 11px; font-weight: 700; }
 .day input { width: 100%; background: transparent; border: 0; color: inherit; font: inherit; text-shadow: inherit; padding: 1px 2px; border-radius: 3px; }
 .day input:focus { outline: none; background: #0008; }
 .day input.new { opacity: 0; } .day:hover input.new, .day input.new:focus { opacity: 1; }
 .day input.saving { color: #ffd54a; } .day input.err { color: #ff8a8a; }
+#panel { display: flex; gap: 14px; padding: 6px 10px; background: var(--bar); font-size: 12px; align-items: center; }
+#panel[hidden] { display: none; }
+#panel input[type=color] { width: 28px; height: 20px; border: 0; padding: 0; background: none; vertical-align: middle; }
