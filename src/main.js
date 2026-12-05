@@ -127,6 +127,7 @@ function saveTheme() {
   applyTheme();
 }
 for (const id of ["#c-color", "#c-alpha", "#c-text"]) $(id).addEventListener("input", saveTheme);
+$("#close").onclick = () => win.close();
 $("#settings").onclick = () => ($("#panel").hidden = !$("#panel").hidden);
 applyTheme();
 restoreBounds();
