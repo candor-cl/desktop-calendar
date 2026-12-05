@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header data-tauri-drag-region>
+    <button id="prev">‹</button>
+    <h1 id="title" data-tauri-drag-region></h1>
+    <button id="next">›</button>
+    <input id="q" placeholder="🔍 메모 검색" />
+    <button id="listbtn" title="이번 달 메모 한눈에">📋 목록</button>
+    <span id="status"></span>
+    <button id="login" hidden>구글 로그인</button>
+    <button id="place" title="아이콘 없는 빈 자리로 이동">빈 자리로</button>
+    <button id="settings" title="색상">🎨</button>
+    <button id="close" title="끄기">✕</button>
+  </header>
+  <div id="panel" hidden>
+    <label>칸 색 <input type="color" id="c-color"></label>
+    <label>진하기 <input type="range" id="c-alpha" min="0" max="100"></label>
+    <label>글자 색 <input type="color" id="c-text"></label>
+    <label><input type="checkbox" id="c-auto"> 컴퓨터 켤 때 자동 시작</label>
+  </div>
+  <div id="dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+  <main id="grid"></main>
+  <section id="list" hidden></section>
+  <script src="main.js"></script>
+</body>
+</html>
