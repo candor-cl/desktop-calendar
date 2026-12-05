@@ -15,8 +15,9 @@ button:hover { background: #fff4; }
 .day.today { outline: 2px solid #ffd54a; outline-offset: -2px; }
 .num { font-size: 11px; font-weight: 700; }
 .day input { width: 100%; background: transparent; border: 0; color: inherit; font: inherit; text-shadow: inherit; padding: 1px 2px; border-radius: 3px; }
-.day input:focus { outline: none; background: #0008; }
-.day input.new { opacity: 0; } .day:hover input.new, .day input.new:focus { opacity: 1; }
+.day input { cursor: default; } .day input:focus { outline: none; }
+.day input:not([readonly]) { background: #0008; cursor: text; }
+.day input.new { opacity: 0; } .day input.new:not([readonly]) { opacity: 1; }
 .day input.saving { color: #ffd54a; } .day input.err { color: #ff8a8a; }
 #panel { display: flex; gap: 14px; padding: 6px 10px; background: var(--bar); font-size: 12px; align-items: center; }
 #panel[hidden] { display: none; }

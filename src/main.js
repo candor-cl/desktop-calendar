@@ -25,7 +25,11 @@ function render() {
     cell.innerHTML = `<span class="num">${d.getDate()}</span>`;
     for (const ev of events.filter((e) => e.date === key)) cell.append(input(key, ev));
     cell.append(input(key, null));
-    cell.addEventListener("click", (e) => { if (e.target === cell) cell.querySelector("input.new").focus(); });
+    // 한 번 클릭은 아무 일 없음(실수 방지), 더블클릭하면 편집.
+    cell.addEventListener("dblclick", (e) => {
+      const el = e.target.tagName === "INPUT" ? e.target : cell.querySelector("input.new");
+      el.readOnly = false; el.focus(); el.select();
+    });
     grid.append(cell);
   }
   avoidIcons();
@@ -35,6 +39,7 @@ function input(date, ev) {
   const el = document.createElement("input");
   el.value = ev ? ev.summary : "";
   if (!ev) { el.className = "new"; el.placeholder = "+ 일정"; }
+  el.readOnly = true;
   let saved = el.value;
   const save = async () => {
     if (el.value === saved) return;
@@ -49,7 +54,7 @@ function input(date, ev) {
     } catch (e) { el.classList.add("err"); status(String(e)); }
   };
   el.addEventListener("focus", () => (editing = true));
-  el.addEventListener("blur", () => { editing = false; save(); });
+  el.addEventListener("blur", () => { editing = false; el.readOnly = true; save(); });
   el.addEventListener("keydown", (e) => {
     if (e.key === "Enter") el.blur();
     if (e.key === "Escape") { el.value = saved; el.blur(); }
