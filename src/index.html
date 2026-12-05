@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header data-tauri-drag-region>
+    <button id="prev">‹</button>
+    <h1 id="title" data-tauri-drag-region></h1>
+    <button id="next">›</button>
+    <span id="status"></span>
+    <button id="login" hidden>구글 로그인</button>
+    <button id="place" title="아이콘 없는 빈 자리로 이동">빈 자리로</button>
+  </header>
+  <div id="dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+  <main id="grid"></main>
+  <script src="main.js"></script>
+</body>
+</html>
