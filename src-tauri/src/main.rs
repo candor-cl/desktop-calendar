@@ -40,6 +40,20 @@ fn set_holes(window: WebviewWindow, holes: Vec<Rect>) {
     let _ = (window, holes);
 }
 
+/// 컴퓨터 켤 때 자동 시작 (Tauri 공식 autostart 플러그인, Windows 에선 HKCU Run 레지스트리 사용).
+/// https://v2.tauri.app/plugin/autostart/
+#[tauri::command]
+fn autostart(app: tauri::AppHandle, enable: Option<bool>) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let m = app.autolaunch();
+    match enable {
+        Some(true) => m.enable().map_err(|e| e.to_string())?,
+        Some(false) => m.disable().map_err(|e| e.to_string())?,
+        None => {}
+    }
+    m.is_enabled().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn gcal_status() -> bool {
     gcal::logged_in()
@@ -63,6 +77,7 @@ async fn save_event(id: Option<String>, date: String, end_date: String, summary:
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             #[cfg(windows)]
             if let Some(Ok(h)) = app.get_webview_window("main").map(|w| w.hwnd()) {
@@ -72,7 +87,7 @@ fn main() {
             let _ = app.get_webview_window("main");
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, gcal_status, gcal_login, list_events, search_events, save_event])
+        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, autostart, gcal_status, gcal_login, list_events, search_events, save_event])
         .run(tauri::generate_context!())
         .expect("error while running app");
 }

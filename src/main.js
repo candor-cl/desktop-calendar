@@ -136,6 +136,11 @@ $("#close").onclick = () => win.close();
 $("#settings").onclick = () => ($("#panel").hidden = !$("#panel").hidden);
 applyTheme();
 restoreBounds();
+invoke("autostart").then((on) => ($("#c-auto").checked = on)).catch(() => {});
+$("#c-auto").addEventListener("change", async (e) => {
+  try { e.target.checked = await invoke("autostart", { enable: e.target.checked }); }
+  catch (err) { status(String(err)); }
+});
 
 // 목록 보기: 이번 달 메모를 날짜순으로 한눈에. 검색 결과도 같은 모양으로.
 const DOW = "일월화수목금토";
