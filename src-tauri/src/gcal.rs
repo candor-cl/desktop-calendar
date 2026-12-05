@@ -162,6 +162,19 @@ pub async fn list(time_min: &str, time_max: &str) -> Result<Vec<Ev>, String> {
     Ok(v["items"].as_array().map(|a| a.iter().map(to_ev).collect()).unwrap_or_default())
 }
 
+/// 메모 검색: 제목·설명·장소 전체 텍스트 검색(events.list 의 q 파라미터).
+/// https://developers.google.com/calendar/api/v3/reference/events/list
+pub async fn search(q: &str) -> Result<Vec<Ev>, String> {
+    let tok = access_token().await?;
+    let v: Value = reqwest::Client::new()
+        .get(API)
+        .bearer_auth(tok)
+        .query(&[("q", q), ("singleEvents", "true"), ("orderBy", "startTime"), ("maxResults", "250")])
+        .send().await.map_err(|e| e.to_string())?
+        .json().await.map_err(|e| e.to_string())?;
+    Ok(v["items"].as_array().map(|a| a.iter().map(to_ev).collect()).unwrap_or_default())
+}
+
 /// 하루 종일 일정 저장. id 없으면 새로 만들고, summary 가 비면 삭제.
 pub async fn save(id: Option<String>, date: String, end_date: String, summary: String) -> Result<Option<Ev>, String> {
     let tok = access_token().await?;

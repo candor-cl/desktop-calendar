@@ -66,6 +66,7 @@ async function load() {
     status("동기화 " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
   } catch (e) { status(String(e)); }
   render();
+  if (!$("#list").hidden && !$("#q").value.trim()) monthList();
 }
 
 // 칸은 그대로 두고, 아이콘이 있는 자리만 작게 구멍을 뚫는다(아이콘이 보이고 클릭도 됨).
@@ -129,6 +130,43 @@ for (const id of ["#c-color", "#c-alpha", "#c-text"]) $(id).addEventListener("in
 $("#settings").onclick = () => ($("#panel").hidden = !$("#panel").hidden);
 applyTheme();
 restoreBounds();
+
+// 목록 보기: 이번 달 메모를 날짜순으로 한눈에. 검색 결과도 같은 모양으로.
+const DOW = "일월화수목금토";
+function listView(items, heading) {
+  const box = $("#list"); box.innerHTML = `<h2>${heading} · ${items.length}개</h2>`;
+  for (const ev of items) {
+    const d = new Date(ev.date + "T00:00:00");
+    const row = document.createElement("div");
+    row.className = "row" + (d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : "");
+    row.innerHTML = `<span class="d"></span><span class="t"></span>`;
+    row.querySelector(".d").textContent = `${d.getMonth() + 1}/${d.getDate()} (${DOW[d.getDay()]})`;
+    row.querySelector(".t").textContent = ev.summary;
+    row.title = ev.date;
+    row.onclick = () => { cur = new Date(d.getFullYear(), d.getMonth(), 1); showList(false); load(); };
+    box.append(row);
+  }
+}
+function showList(on) {
+  $("#list").hidden = !on; $("#grid").hidden = on; $("#dow").hidden = on;
+  $("#listbtn").textContent = on ? "📅 달력" : "📋 목록";
+  if (!on) avoidIcons();
+}
+function monthList() {
+  const m = `${cur.getFullYear()}-${pad(cur.getMonth() + 1)}`;
+  listView(events.filter((e) => e.date.startsWith(m)), `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`);
+}
+$("#listbtn").onclick = () => { const on = $("#list").hidden; showList(on); if (on) monthList(); };
+$("#q").addEventListener("keydown", async (e) => {
+  if (e.key !== "Enter") return;
+  const q = $("#q").value.trim();
+  if (!q) { monthList(); showList(true); return; }
+  status("검색 중…");
+  try { listView(await invoke("search_events", { q }), `"${q}" 검색`); showList(true); status(""); }
+  catch (err) { status(String(err)); }
+});
+$("#q").addEventListener("focus", () => (editing = true));
+$("#q").addEventListener("blur", () => (editing = false));
 
 $("#prev").onclick = () => { cur.setMonth(cur.getMonth() - 1); load(); };
 $("#next").onclick = () => { cur.setMonth(cur.getMonth() + 1); load(); };

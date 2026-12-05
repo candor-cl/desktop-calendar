@@ -21,3 +21,11 @@ button:hover { background: #fff4; }
 #panel { display: flex; gap: 14px; padding: 6px 10px; background: var(--bar); font-size: 12px; align-items: center; }
 #panel[hidden] { display: none; }
 #panel input[type=color] { width: 28px; height: 20px; border: 0; padding: 0; background: none; vertical-align: middle; }
+#q { background: #0005; color: inherit; border: 0; border-radius: 6px; padding: 3px 8px; width: 140px; font: inherit; }
+#list { flex: 1; overflow: auto; background: var(--cell); padding: 6px 12px; }
+#list[hidden], #grid[hidden], #dow[hidden] { display: none; }
+#list h2 { font-size: 13px; margin: 8px 0 4px; opacity: .8; }
+#list .row { display: flex; gap: 12px; padding: 4px 6px; border-bottom: 1px solid #fff1; cursor: pointer; }
+#list .row:hover { background: #fff1; }
+#list .d { width: 92px; flex: none; opacity: .85; font-variant-numeric: tabular-nums; }
+#list .row.sun .d { color: #ff8a8a; } #list .row.sat .d { color: #8ab4ff; }

@@ -53,6 +53,10 @@ async fn list_events(time_min: String, time_max: String) -> Result<Vec<gcal::Ev>
     gcal::list(&time_min, &time_max).await
 }
 #[tauri::command]
+async fn search_events(q: String) -> Result<Vec<gcal::Ev>, String> {
+    gcal::search(&q).await
+}
+#[tauri::command]
 async fn save_event(id: Option<String>, date: String, end_date: String, summary: String) -> Result<Option<gcal::Ev>, String> {
     gcal::save(id, date, end_date, summary).await
 }
@@ -68,7 +72,7 @@ fn main() {
             let _ = app.get_webview_window("main");
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, gcal_status, gcal_login, list_events, save_event])
+        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, gcal_status, gcal_login, list_events, search_events, save_event])
         .run(tauri::generate_context!())
         .expect("error while running app");
 }
