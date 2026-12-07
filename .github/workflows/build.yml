@@ -1,0 +1,20 @@
+# Windows exe 자동 빌드: 사용자가 Rust/Node 설치 없이 exe 만 내려받게 함.
+name: build-windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm install
+      - run: npm run portable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-calendar-exe
+          path: src-tauri/target/release/desktop-calendar.exe
