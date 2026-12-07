@@ -37,6 +37,7 @@ pub struct Ev {
     pub id: String,
     pub summary: String,
     pub date: String,
+    pub done: bool,
 }
 
 fn dirs() -> Vec<PathBuf> {
@@ -147,7 +148,10 @@ async fn access_token() -> Result<String, String> {
 fn to_ev(e: &Value) -> Ev {
     let start = &e["start"];
     let date = start["date"].as_str().or(start["dateTime"].as_str()).unwrap_or("").chars().take(10).collect();
-    Ev { id: e["id"].as_str().unwrap_or("").into(), summary: e["summary"].as_str().unwrap_or("(제목 없음)").into(), date }
+    // 완료 표시는 일정의 숨은 메모 칸(extendedProperties.private)에 저장한다.
+    // https://developers.google.com/calendar/api/guides/extended-properties
+    let done = e["extendedProperties"]["private"]["done"].as_str() == Some("1");
+    Ev { id: e["id"].as_str().unwrap_or("").into(), summary: e["summary"].as_str().unwrap_or("(제목 없음)").into(), date, done }
 }
 
 /// time_min/time_max: RFC3339 (예 2026-12-01T00:00:00+09:00)
@@ -195,4 +199,18 @@ pub async fn save(id: Option<String>, date: String, end_date: String, summary: S
         return Err(v["error"]["message"].as_str().unwrap_or("API 오류").into());
     }
     Ok(Some(to_ev(&v)))
+}
+
+pub async fn set_done(id: String, done: bool) -> Result<(), String> {
+    let tok = access_token().await?;
+    let v: Value = reqwest::Client::new()
+        .patch(format!("{API}/{id}"))
+        .bearer_auth(tok)
+        .json(&json!({ "extendedProperties": { "private": { "done": if done { "1" } else { "0" } } } }))
+        .send().await.map_err(|e| e.to_string())?
+        .json().await.map_err(|e| e.to_string())?;
+    if v.get("error").is_some() {
+        return Err(v["error"]["message"].as_str().unwrap_or("API 오류").into());
+    }
+    Ok(())
 }

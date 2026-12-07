@@ -55,6 +55,11 @@ fn autostart(app: tauri::AppHandle, enable: Option<bool>) -> Result<bool, String
 }
 
 #[tauri::command]
+async fn set_done(id: String, done: bool) -> Result<(), String> {
+    gcal::set_done(id, done).await
+}
+
+#[tauri::command]
 fn gcal_status() -> bool {
     gcal::logged_in()
 }
@@ -87,7 +92,7 @@ fn main() {
             let _ = app.get_webview_window("main");
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, autostart, gcal_status, gcal_login, list_events, search_events, save_event])
+        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, autostart, set_done, gcal_status, gcal_login, list_events, search_events, save_event])
         .run(tauri::generate_context!())
         .expect("error while running app");
 }

@@ -17,7 +17,7 @@ button:hover { background: #fff4; }
 .day input { width: 100%; background: transparent; border: 0; color: inherit; font: inherit; text-shadow: inherit; padding: 1px 2px; border-radius: 3px; }
 .day input { cursor: default; } .day input:focus { outline: none; }
 .day input:not([readonly]) { background: #0008; cursor: text; }
-.day input.new { opacity: 0; } .day input.new:not([readonly]) { opacity: 1; }
+
 .day input.saving { color: #ffd54a; } .day input.err { color: #ff8a8a; }
 #panel { display: flex; gap: 14px; padding: 6px 10px; background: var(--bar); font-size: 12px; align-items: center; }
 #panel[hidden] { display: none; }
@@ -30,3 +30,13 @@ button:hover { background: #fff4; }
 #list .row:hover { background: #fff1; }
 #list .d { width: 92px; flex: none; opacity: .85; font-variant-numeric: tabular-nums; }
 #list .row.sun .d { color: #ff8a8a; } #list .row.sat .d { color: #8ab4ff; }
+.num.sun { color: #ff6b6b; } .num.sat { color: #6ba8ff; }
+.num small { font-weight: 400; opacity: .7; font-size: 10px; }
+.day { counter-reset: n; }
+.ev { display: flex; align-items: center; }
+.ev:not(.new) { counter-increment: n; }
+.ev .no { flex: none; min-width: 16px; cursor: pointer; font-size: 12px; }
+.ev:not(.new) .no::before { content: counter(n) "."; }
+.ev.done .no::before { content: "✔"; color: #7CFC9A; }
+.ev.done input { text-decoration: line-through; opacity: .55; }
+.ev.new input { opacity: 0; } .ev.new input:not([readonly]) { opacity: 1; }

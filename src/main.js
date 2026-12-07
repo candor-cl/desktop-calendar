@@ -22,12 +22,12 @@ function render() {
     const cell = document.createElement("div");
     cell.className = "day" + (d.getMonth() !== cur.getMonth() ? " other" : "") + (key === today ? " today" : "");
     cell.dataset.date = key;
-    cell.innerHTML = `<span class="num">${d.getDate()}</span>`;
+    cell.innerHTML = `<span class="num${d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : ""}">${d.getDate()} <small>${lunar(d)}</small></span>`;
     for (const ev of events.filter((e) => e.date === key)) cell.append(input(key, ev));
     cell.append(input(key, null));
     // 한 번 클릭은 아무 일 없음(실수 방지), 더블클릭하면 편집.
     cell.addEventListener("dblclick", (e) => {
-      const el = e.target.tagName === "INPUT" ? e.target : cell.querySelector("input.new");
+      const el = e.target.tagName === "INPUT" ? e.target : cell.querySelector(".ev.new input");
       el.readOnly = false; el.focus(); el.select();
     });
     grid.append(cell);
@@ -35,10 +35,30 @@ function render() {
   avoidIcons();
 }
 
+// 음력 표시 (브라우저 내장 Intl 의 chinese 달력 사용)
+const lunarFmt = new Intl.DateTimeFormat("ko-KR-u-ca-chinese", { month: "numeric", day: "numeric" });
+function lunar(d) {
+  const p = lunarFmt.formatToParts(d);
+  const m = p.find((x) => x.type === "month")?.value, dd = p.find((x) => x.type === "day")?.value;
+  return m && dd ? `(음)${parseInt(m)}.${parseInt(dd)}` : "";
+}
+
+// 일정 한 줄: [번호/✔] [내용]. 번호는 CSS counter 로 자동, 번호를 클릭하면 완료 토글.
 function input(date, ev) {
+  const wrap = document.createElement("div");
+  wrap.className = "ev" + (ev ? (ev.done ? " done" : "") : " new");
+  const no = document.createElement("span");
+  no.className = "no";
   const el = document.createElement("input");
+  wrap.append(no, el);
   el.value = ev ? ev.summary : "";
-  if (!ev) { el.className = "new"; el.placeholder = "+ 일정"; }
+  if (!ev) el.placeholder = "+ 일정";
+  no.onclick = async () => {
+    if (!ev) return;
+    ev.done = !ev.done; wrap.classList.toggle("done", ev.done);
+    try { await invoke("set_done", { id: ev.id, done: ev.done }); }
+    catch (e) { ev.done = !ev.done; wrap.classList.toggle("done", ev.done); status(String(e)); }
+  };
   el.readOnly = true;
   let saved = el.value;
   const save = async () => {
@@ -48,8 +68,8 @@ function input(date, ev) {
     try {
       const r = await invoke("save_event", { id: ev?.id ?? null, date, endDate: ymd(end), summary: el.value });
       saved = el.value;
-      if (r && !ev) { ev = r; events.push(r); el.classList.remove("new"); el.after(input(date, null)); }
-      if (!r && ev) { events = events.filter((e) => e.id !== ev.id); el.remove(); }
+      if (r && !ev) { ev = r; events.push(r); wrap.classList.remove("new"); wrap.after(input(date, null)); }
+      if (!r && ev) { events = events.filter((e) => e.id !== ev.id); wrap.remove(); }
       el.classList.remove("saving", "err");
     } catch (e) { el.classList.add("err"); status(String(e)); }
   };
@@ -59,7 +79,7 @@ function input(date, ev) {
     if (e.key === "Enter") el.blur();
     if (e.key === "Escape") { el.value = saved; el.blur(); }
   });
-  return el;
+  return wrap;
 }
 
 async function load() {
