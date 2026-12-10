@@ -170,6 +170,29 @@ mod win {
         Rect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top }
     }
 
+    /// 창 가장자리에 생기던 회색/파란 "테두리" 없애기.
+    ///
+    /// 원인: decorations=false + resizable=true 창이면 Tauri(tauri-runtime-wry 의 undecorated_resizing)가
+    /// 가장자리 크기조절용 자식 창 "TAURI_DRAG_RESIZE_BORDERS" 를 맨 위에 만들고, SetWindowRgn 으로
+    /// 가운데를 도려내 SM_CXFRAME/SM_CYFRAME 두께(보통 5~8px)의 액자 모양만 남긴다.
+    /// 이 자식 창은 배경 브러시도 WM_PAINT 처리도 없는 평범한 GDI 창이라, 투명(WebView2 합성) 창 위에서는
+    /// 투명하게 비치지 않고 회색/번진 픽셀이 그대로 보인다. 그게 바깥 테두리처럼 보이던 띠다.
+    ///   https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getsystemmetrics (SM_CXFRAME)
+    ///   https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowrgn
+    /// 그래서 그 자식 창을 숨긴다(부모의 WM_SIZE 처리는 SWP_SHOWWINDOW 를 쓰지 않으므로 계속 숨은 채로 있다).
+    /// 크기 조절은 웹 쪽 투명 손잡이에서 startResizeDragging 으로 대신한다.
+    ///   https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-showwindow
+    pub fn hide_resize_border(hwnd: HWND) {
+        use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, ShowWindow, SW_HIDE};
+        unsafe {
+            if let Ok(child) = FindWindowExW(Some(hwnd), None, w!("TAURI_DRAG_RESIZE_BORDERS"), None) {
+                if IsWindowVisible(child).as_bool() {
+                    let _ = ShowWindow(child, SW_HIDE);
+                }
+            }
+        }
+    }
+
     /// 창(클라이언트 크기 w×h)에서 holes 영역을 잘라낸다. holes 가 비면 원래대로.
     pub fn set_holes(hwnd: HWND, w: i32, h: i32, holes: &[Rect]) {
         unsafe {

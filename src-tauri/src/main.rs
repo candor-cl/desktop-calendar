@@ -34,6 +34,8 @@ fn auto_place(window: WebviewWindow) -> Rect {
 fn set_holes(window: WebviewWindow, holes: Vec<Rect>) {
     #[cfg(windows)]
     if let (Ok(h), Ok(size)) = (window.hwnd(), window.inner_size()) {
+        // 혹시 Tauri 가 크기조절 테두리 창을 다시 붙였으면 다시 숨긴다(5초마다 불리므로 안전망).
+        desktop::hide_resize_border(windows::Win32::Foundation::HWND(h.0 as _));
         desktop::set_holes(windows::Win32::Foundation::HWND(h.0 as _), size.width as i32, size.height as i32, &holes);
     }
     #[cfg(not(windows))]
@@ -87,6 +89,7 @@ fn main() {
             #[cfg(windows)]
             if let Some(Ok(h)) = app.get_webview_window("main").map(|w| w.hwnd()) {
                 desktop::pin_bottom(windows::Win32::Foundation::HWND(h.0 as _));
+                desktop::hide_resize_border(windows::Win32::Foundation::HWND(h.0 as _));
             }
             #[cfg(not(windows))]
             let _ = app.get_webview_window("main");
