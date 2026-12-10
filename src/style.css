@@ -44,3 +44,13 @@ button:hover { background: #fff4; }
 .ev.done .no::before { content: "✔"; color: #7CFC9A; }
 .ev.done textarea { text-decoration: line-through; opacity: .55; }
 .ev.new textarea { opacity: 0; } .ev.new textarea:not([readonly]) { opacity: 1; }
+
+/* 크기조절 손잡이 (투명). Tauri 기본 테두리 창 대신 웹뷰가 그리므로 회색 띠가 생기지 않는다. */
+.rz { position: fixed; z-index: 99; background: transparent; }
+.rz[data-dir=North], .rz[data-dir=South] { left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.rz[data-dir=West], .rz[data-dir=East] { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.rz[data-dir=North] { top: 0; } .rz[data-dir=South] { bottom: 0; }
+.rz[data-dir=West] { left: 0; } .rz[data-dir=East] { right: 0; }
+.rz[data-dir=NorthWest], .rz[data-dir=NorthEast], .rz[data-dir=SouthWest], .rz[data-dir=SouthEast] { width: 8px; height: 8px; }
+.rz[data-dir=NorthWest] { top: 0; left: 0; cursor: nwse-resize; } .rz[data-dir=SouthEast] { bottom: 0; right: 0; cursor: nwse-resize; }
+.rz[data-dir=NorthEast] { top: 0; right: 0; cursor: nesw-resize; } .rz[data-dir=SouthWest] { bottom: 0; left: 0; cursor: nesw-resize; }

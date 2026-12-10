@@ -154,6 +154,9 @@ function saveBounds() {
     avoidIcons();
   }, 400);
 }
+// 가장자리 손잡이로 크기 조절 (Tauri 공식 Window.startResizeDragging)
+for (const h of document.querySelectorAll(".rz"))
+  h.addEventListener("mousedown", (e) => { if (e.button === 0) { e.preventDefault(); win.startResizeDragging(h.dataset.dir); } });
 win.onMoved(saveBounds);
 win.onResized(saveBounds);
 
