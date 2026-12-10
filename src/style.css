@@ -9,16 +9,19 @@ button:hover { background: #fff4; }
 #dow, #grid { display: grid; grid-template-columns: repeat(7, 1fr); }
 #dow span { padding: 2px 6px; background: var(--bar); font-size: 11px; }
 #dow span:first-child { color: #ff8a8a; } #dow span:last-child { color: #8ab4ff; }
-#grid { flex: 1; grid-auto-rows: 1fr; }
-.day { background: var(--cell); border: 1px solid #fff1; padding: 3px 5px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
+/* 칸은 평소엔 창 높이를 똑같이 나눠 갖고(1fr), 글이 많은 주만 늘어난다. 창 크기는 그대로라
+   아이콘 쪽으로 커지지 않고, 넘치는 만큼은 달력 안에서 스크롤된다. */
+#grid { flex: 1; grid-auto-rows: 1fr; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #fff5 transparent; }
+.day { background: var(--cell); border: 1px solid #fff1; padding: 3px 5px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .day.other { opacity: .45; }
 .day.today { outline: 2px solid #ffd54a; outline-offset: -2px; }
 .num { font-size: 11px; font-weight: 700; }
-.day input { width: 100%; background: transparent; border: 0; color: inherit; font: inherit; text-shadow: inherit; padding: 1px 2px; border-radius: 3px; }
-.day input { cursor: default; } .day input:focus { outline: none; }
-.day input:not([readonly]) { background: #0008; cursor: text; }
+.day textarea { flex: 1; min-width: 0; width: 100%; background: transparent; border: 0; color: inherit; font: inherit; line-height: 1.35; text-shadow: inherit; padding: 1px 2px; border-radius: 3px;
+  resize: none; overflow: hidden; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; field-sizing: content; min-height: calc(1.35em + 2px); }
+.day textarea { cursor: default; } .day textarea:focus { outline: none; }
+.day textarea:not([readonly]) { background: #0008; cursor: text; }
 
-.day input.saving { color: #ffd54a; } .day input.err { color: #ff8a8a; }
+.day textarea.saving { color: #ffd54a; } .day textarea.err { color: #ff8a8a; }
 #panel { display: flex; gap: 14px; padding: 6px 10px; background: var(--bar); font-size: 12px; align-items: center; }
 #panel[hidden] { display: none; }
 #panel input[type=color] { width: 28px; height: 20px; border: 0; padding: 0; background: none; vertical-align: middle; }
@@ -28,15 +31,16 @@ button:hover { background: #fff4; }
 #list h2 { font-size: 13px; margin: 8px 0 4px; opacity: .8; }
 #list .row { display: flex; gap: 12px; padding: 4px 6px; border-bottom: 1px solid #fff1; cursor: pointer; }
 #list .row:hover { background: #fff1; }
+#list .t { white-space: pre-line; }
 #list .d { width: 92px; flex: none; opacity: .85; font-variant-numeric: tabular-nums; }
 #list .row.sun .d { color: #ff8a8a; } #list .row.sat .d { color: #8ab4ff; }
 .num.sun { color: #ff6b6b; } .num.sat { color: #6ba8ff; }
 .num small { font-weight: 400; opacity: .7; font-size: 10px; }
 .day { counter-reset: n; }
-.ev { display: flex; align-items: center; }
+.ev { display: flex; align-items: flex-start; }
 .ev:not(.new) { counter-increment: n; }
-.ev .no { flex: none; min-width: 16px; cursor: pointer; font-size: 12px; }
+.ev .no { flex: none; min-width: 16px; cursor: pointer; font-size: 12px; line-height: calc(13px * 1.35); padding-top: 1px; }
 .ev:not(.new) .no::before { content: counter(n) "."; }
 .ev.done .no::before { content: "✔"; color: #7CFC9A; }
-.ev.done input { text-decoration: line-through; opacity: .55; }
-.ev.new input { opacity: 0; } .ev.new input:not([readonly]) { opacity: 1; }
+.ev.done textarea { text-decoration: line-through; opacity: .55; }
+.ev.new textarea { opacity: 0; } .ev.new textarea:not([readonly]) { opacity: 1; }

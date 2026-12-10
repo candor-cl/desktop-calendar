@@ -10,7 +10,9 @@
 | 아이콘 위치 읽기 | 다른 프로세스 메모리를 읽는 `LVM_GETITEMPOSITION` 대신, 셸 공식 COM(`IShellWindows::FindWindowSW` → `IShellBrowser::QueryActiveShellView` → `IFolderView::GetItemPosition`) | [FindWindowSW](https://learn.microsoft.com/windows/win32/api/exdisp/nf-exdisp-ishellwindows-findwindowsw), [IFolderView::GetItemPosition](https://learn.microsoft.com/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifolderview-getitemposition) |
 | 빈 자리 자동 배치 | 작업 영역에서 아이콘이 없는 **가장 큰 직사각형**을 찾아 창을 그 자리에 맞춤 ("빈 자리로" 버튼) | [SPI_GETWORKAREA](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow) |
 | 그래도 겹치면 구멍 | 아이콘과 겹친 칸만큼 창 영역을 잘라냄. 그 부분은 그려지지 않고 클릭도 아이콘으로 감 | [SetWindowRgn](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowrgn), [CombineRgn](https://learn.microsoft.com/windows/win32/api/wingdi/nf-wingdi-combinergn) |
-| 즉시 편집 | 칸 클릭 → 입력 → Enter/다른 곳 클릭 시 자동 저장, 지우면 삭제, Esc 취소 | |
+| 즉시 편집 | 칸 더블클릭 → 입력 → Ctrl+Enter/다른 곳 클릭 시 자동 저장, 지우면 삭제, Esc 취소 | |
+| 여러 줄 메모 | Enter 는 줄바꿈. 긴 글은 칸 안에서 줄바꿈되고 그 주의 줄만 높아짐. 창 크기는 그대로, 넘치면 달력 안에서 스크롤 | [field-sizing](https://developer.mozilla.org/docs/Web/CSS/field-sizing), [fr 크기 계산](https://www.w3.org/TR/css-grid-1/#algo-find-fr-size) |
+| 구글에 저장되는 모양 | 첫 줄 = 일정 제목(summary), 나머지 줄 = 설명(description). 읽을 때 다시 이어 붙임 | [Events 리소스](https://developers.google.com/calendar/api/v3/reference/events) |
 | 실시간 동기화 | 구글 캘린더가 원본. 1분마다, 그리고 창에 포커스가 올 때 다시 읽음 | [Events API](https://developers.google.com/calendar/api/v3/reference/events) |
 | 로그인 | 설치형 앱 OAuth(루프백 + PKCE). 비밀값은 저장소에 없음 | [OAuth for desktop apps](https://developers.google.com/identity/protocols/oauth2/native-app) |
 

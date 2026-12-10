@@ -1,4 +1,4 @@
-// 바탕화면 달력: 칸을 클릭해 바로 입력, Enter/포커스 해제 시 구글 캘린더에 자동 저장.
+// 바탕화면 달력: 칸을 더블클릭해 바로 입력. Enter 는 줄바꿈, Ctrl+Enter 또는 바깥 클릭이면 구글 캘린더에 자동 저장.
 const { invoke } = window.__TAURI__.core;
 const $ = (s) => document.querySelector(s);
 const pad = (n) => String(n).padStart(2, "0");
@@ -27,11 +27,12 @@ function render() {
     cell.append(input(key, null));
     // 한 번 클릭은 아무 일 없음(실수 방지), 더블클릭하면 편집.
     cell.addEventListener("dblclick", (e) => {
-      const el = e.target.tagName === "INPUT" ? e.target : cell.querySelector(".ev.new input");
+      const el = e.target.tagName === "TEXTAREA" ? e.target : cell.querySelector(".ev.new textarea");
       el.readOnly = false; el.focus(); el.select();
     });
     grid.append(cell);
   }
+  if (!autoField) for (const t of grid.querySelectorAll("textarea")) fit(t);
   avoidIcons();
 }
 
@@ -43,13 +44,15 @@ function lunar(d) {
   return m && dd ? `(음)${parseInt(m)}.${parseInt(dd)}` : "";
 }
 
-// 일정 한 줄: [번호/✔] [내용]. 번호는 CSS counter 로 자동, 번호를 클릭하면 완료 토글.
+// 일정 하나: [번호/✔] [내용]. 번호는 CSS counter 로 자동, 번호를 클릭하면 완료 토글.
+// 내용은 여러 줄 글상자(textarea). 글이 길면 칸 너비에서 줄바꿈되고, 높이가 글에 맞게 늘어난다.
 function input(date, ev) {
   const wrap = document.createElement("div");
   wrap.className = "ev" + (ev ? (ev.done ? " done" : "") : " new");
   const no = document.createElement("span");
   no.className = "no";
-  const el = document.createElement("input");
+  const el = document.createElement("textarea");
+  el.rows = 1; el.spellcheck = false;
   wrap.append(no, el);
   el.value = ev ? ev.summary : "";
   if (!ev) el.placeholder = "+ 일정";
@@ -67,7 +70,9 @@ function input(date, ev) {
     const end = new Date(date + "T00:00:00"); end.setDate(end.getDate() + 1);
     try {
       const r = await invoke("save_event", { id: ev?.id ?? null, date, endDate: ymd(end), summary: el.value });
-      saved = el.value;
+      if (r) el.value = r.summary; // 앞뒤 빈 줄 정리 등, 저장된 그대로 보여 줌
+      saved = el.value; fit(el);
+      if (r && ev) ev.summary = r.summary;
       if (r && !ev) { ev = r; events.push(r); wrap.classList.remove("new"); wrap.after(input(date, null)); }
       if (!r && ev) { events = events.filter((e) => e.id !== ev.id); wrap.remove(); }
       el.classList.remove("saving", "err");
@@ -75,11 +80,22 @@ function input(date, ev) {
   };
   el.addEventListener("focus", () => (editing = true));
   el.addEventListener("blur", () => { editing = false; el.readOnly = true; save(); });
+  el.addEventListener("input", () => { fit(el); avoidIconsSoon(); });
   el.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") el.blur();
-    if (e.key === "Escape") { el.value = saved; el.blur(); }
+    // Enter 는 기본 동작(줄바꿈). Ctrl+Enter 로 확정, Esc 로 취소.
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); el.blur(); }
+    if (e.key === "Escape") { el.value = saved; fit(el); el.blur(); }
   });
+  fit(el);
   return wrap;
+}
+
+// 글상자 높이를 글에 맞춘다. WebView2(Chromium 123+)는 CSS field-sizing:content 로 알아서 맞추고,
+// 그보다 오래된 런타임에서만 scrollHeight 로 직접 맞춘다.
+const autoField = CSS.supports("field-sizing", "content");
+function fit(el) {
+  if (autoField || !el.isConnected) return;
+  el.style.height = "auto"; el.style.height = el.scrollHeight + "px";
 }
 
 async function load() {
@@ -117,6 +133,10 @@ async function avoidIcons() {
   }
   invoke("set_holes", { holes });
 }
+// 칸 높이가 바뀌거나 달력을 스크롤하면 칸 위치가 바뀌므로 잠깐 뒤에 다시 계산.
+let avoidT;
+function avoidIconsSoon() { clearTimeout(avoidT); avoidT = setTimeout(avoidIcons, 120); }
+$("#grid").addEventListener("scroll", avoidIconsSoon, { passive: true });
 
 // 위치·크기 기억: 다시 켜도 둔 자리 그대로.
 const win = window.__TAURI__.window.getCurrentWindow();
