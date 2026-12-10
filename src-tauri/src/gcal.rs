@@ -151,7 +151,24 @@ fn to_ev(e: &Value) -> Ev {
     // 완료 표시는 일정의 숨은 메모 칸(extendedProperties.private)에 저장한다.
     // https://developers.google.com/calendar/api/guides/extended-properties
     let done = e["extendedProperties"]["private"]["done"].as_str() == Some("1");
-    Ev { id: e["id"].as_str().unwrap_or("").into(), summary: e["summary"].as_str().unwrap_or("(제목 없음)").into(), date, done }
+    // 여러 줄 메모: 구글의 제목(summary) = 첫 줄, 설명(description) = 나머지 줄.
+    // 읽을 때 다시 이어 붙여 달력 칸에는 쓴 그대로 보인다.
+    let title = e["summary"].as_str().unwrap_or("(제목 없음)");
+    let summary = match e["description"].as_str().map(|d| d.replace("\r\n", "\n")) {
+        Some(d) if !d.trim().is_empty() => format!("{title}\n{d}"),
+        _ => title.to_string(),
+    };
+    Ev { id: e["id"].as_str().unwrap_or("").into(), summary, date, done }
+}
+
+/// 칸에 쓴 여러 줄 글을 (제목, 설명) 으로 나눈다. 앞뒤 빈 줄은 버린다.
+fn split_text(text: &str) -> (String, String) {
+    let t = text.trim_matches(|c: char| c.is_whitespace());
+    match t.split_once('\n') {
+        Some((first, rest)) if !rest.trim().is_empty() => (first.trim_end().to_string(), rest.trim_end().to_string()),
+        Some((first, _)) => (first.trim_end().to_string(), String::new()),
+        None => (t.to_string(), String::new()),
+    }
 }
 
 /// time_min/time_max: RFC3339 (예 2026-12-01T00:00:00+09:00)
@@ -179,19 +196,21 @@ pub async fn search(q: &str) -> Result<Vec<Ev>, String> {
     Ok(v["items"].as_array().map(|a| a.iter().map(to_ev).collect()).unwrap_or_default())
 }
 
-/// 하루 종일 일정 저장. id 없으면 새로 만들고, summary 가 비면 삭제.
+/// 하루 종일 일정 저장. id 없으면 새로 만들고, 글이 비면 삭제.
+/// 첫 줄은 summary, 나머지 줄은 description 으로 보낸다(빈 문자열이면 설명을 지움).
 pub async fn save(id: Option<String>, date: String, end_date: String, summary: String) -> Result<Option<Ev>, String> {
     let tok = access_token().await?;
     let http = reqwest::Client::new();
-    let res = match (id, summary.trim().is_empty()) {
+    let (summary, description) = split_text(&summary);
+    let res = match (id, summary.is_empty()) {
         (Some(id), true) => {
             http.delete(format!("{API}/{id}")).bearer_auth(tok).send().await.map_err(|e| e.to_string())?;
             return Ok(None);
         }
         (None, true) => return Ok(None),
-        (Some(id), false) => http.patch(format!("{API}/{id}")).bearer_auth(tok).json(&json!({ "summary": summary })),
+        (Some(id), false) => http.patch(format!("{API}/{id}")).bearer_auth(tok).json(&json!({ "summary": summary, "description": description })),
         (None, false) => http.post(API).bearer_auth(tok).json(&json!({
-            "summary": summary, "start": { "date": date }, "end": { "date": end_date }
+            "summary": summary, "description": description, "start": { "date": date }, "end": { "date": end_date }
         })),
     };
     let v: Value = res.send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
@@ -213,4 +232,17 @@ pub async fn set_done(id: String, done: bool) -> Result<(), String> {
         return Err(v["error"]["message"].as_str().unwrap_or("API 오류").into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_text;
+    #[test]
+    fn splits_first_line_as_title() {
+        assert_eq!(split_text("회의\n3층 회의실\n노트북"), ("회의".into(), "3층 회의실\n노트북".into()));
+        assert_eq!(split_text("한 줄"), ("한 줄".into(), String::new()));
+        assert_eq!(split_text("\n\n  제목\n\n"), ("제목".into(), String::new()));
+        assert_eq!(split_text("a\n\nb"), ("a".into(), "\nb".into()));
+        assert_eq!(split_text("  \n "), (String::new(), String::new()));
+    }
 }
