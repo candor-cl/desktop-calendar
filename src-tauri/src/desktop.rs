@@ -135,6 +135,21 @@ mod win {
         }
     }
 
+    /// no_classic_frame: 회색 테두리와 오른쪽 위 "X ?" 단추의 정체.
+    ///
+    /// Tauri(tao)는 decorations=false 창에도 WS_CAPTION | WS_SYSMENU | WS_SIZEBOX 스타일을 그대로 두고,
+    /// WM_NCCALCSIZE 에서 0 을 돌려 테두리 영역을 0 으로 만들 뿐이다(tao window_state.rs to_window_styles).
+    /// 평소엔 DWM 이 테두리를 그리니 문제가 없지만, 아이콘 구멍을 내려고 SetWindowRgn 을 걸면
+    /// 그 창은 DWM 의 테두리 그리기에서 빠지고 DefWindowProc 가 옛날식(Windows 클래식) 테두리와 캡션 단추를
+    /// GDI 로 직접 그린다. 그게 가장자리의 밝은 회색 띠(크기 조절 테두리)와 오른쪽 위의 입체 "X / ?" 단추다.
+    /// 창이 활성/비활성으로 바뀔 때마다(WM_NCACTIVATE) 다시 그려져서, 클릭하면 나타나곤 했다.
+    /// 그래서 이 창은 테두리를 아예 그리지 않는다:
+    /// - WM_NCPAINT 는 처리한 것으로 끝낸다(0 반환).
+    ///   https://learn.microsoft.com/windows/win32/gdi/wm-ncpaint
+    /// - WM_NCACTIVATE 는 lParam = -1 로 넘긴다. 공식 문서: 비주얼 스타일이 꺼진 창에서 lParam 이 -1 이면
+    ///   DefWindowProc 가 비클라이언트 영역을 다시 그리지 않는다. 활성 상태 처리(반환값)는 그대로다.
+    ///   https://learn.microsoft.com/windows/win32/winmsg/wm-ncactivate
+    ///
     /// 항상 맨 아래에 고정. 클릭해서 활성화돼도 다른 창 위로 올라오지 않게
     /// 창이 Z 순서를 바꾸려 할 때(WM_WINDOWPOSCHANGING) 끼어들어 HWND_BOTTOM 으로 돌려놓는다.
     /// https://learn.microsoft.com/windows/win32/winmsg/wm-windowposchanging
@@ -146,17 +161,27 @@ mod win {
         use windows::Win32::UI::WindowsAndMessaging::{
             SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_WINDOWPOSCHANGING,
         };
+        use windows::Win32::Graphics::Gdi::{RedrawWindow, RDW_ALLCHILDREN, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE};
+        use windows::Win32::UI::WindowsAndMessaging::{WM_NCACTIVATE, WM_NCPAINT};
         unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _id: usize, _d: usize) -> LRESULT {
-            if msg == WM_WINDOWPOSCHANGING {
-                let pos = unsafe { &mut *(lp.0 as *mut WINDOWPOS) };
-                pos.hwndInsertAfter = HWND_BOTTOM;
-                pos.flags &= !SWP_NOZORDER;
+            match msg {
+                WM_WINDOWPOSCHANGING => {
+                    let pos = unsafe { &mut *(lp.0 as *mut WINDOWPOS) };
+                    pos.hwndInsertAfter = HWND_BOTTOM;
+                    pos.flags &= !SWP_NOZORDER;
+                }
+                // 옛날식(클래식) 테두리·캡션 단추를 그리지 않게 한다. 자세한 이유는 아래 no_classic_frame 설명.
+                WM_NCPAINT => return LRESULT(0),
+                WM_NCACTIVATE => return unsafe { DefSubclassProc(hwnd, msg, wp, LPARAM(-1)) },
+                _ => {}
             }
             unsafe { DefSubclassProc(hwnd, msg, wp, lp) }
         }
         unsafe {
             let _ = SetWindowSubclass(hwnd, Some(proc), 1, 0);
             let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            // 서브클래스를 걸기 전에 이미 그려진 찌꺼기가 있으면 한 번 다시 그려 지운다.
+            let _ = RedrawWindow(Some(hwnd), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
         }
     }
 
