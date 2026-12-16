@@ -14,7 +14,22 @@
 | 여러 줄 메모 | Enter 는 줄바꿈. 긴 글은 칸 안에서 줄바꿈되고 그 주의 줄만 높아짐. 창 크기는 그대로, 넘치면 달력 안에서 스크롤 | [field-sizing](https://developer.mozilla.org/docs/Web/CSS/field-sizing), [fr 크기 계산](https://www.w3.org/TR/css-grid-1/#algo-find-fr-size) |
 | 구글에 저장되는 모양 | 첫 줄 = 일정 제목(summary), 나머지 줄 = 설명(description). 읽을 때 다시 이어 붙임 | [Events 리소스](https://developers.google.com/calendar/api/v3/reference/events) |
 | 실시간 동기화 | 구글 캘린더가 원본. 1분마다, 그리고 창에 포커스가 올 때 다시 읽음 | [Events API](https://developers.google.com/calendar/api/v3/reference/events) |
+| 메모장 | 구글에 **"메모" 캘린더**를 자동으로 만들어 저장. 메모장 하나 = 2000-01-01 하루 종일 일정 하나(제목 `[분류] 이름`, 설명 = 본문). 왼쪽 목록에서 분류별로 묶이고, 몇 개든 늘릴 수 있음 | [calendars.insert](https://developers.google.com/calendar/api/v3/reference/calendars/insert), [`calendar.app.created` 권한](https://developers.google.com/identity/protocols/oauth2/scopes#calendar) |
+| 날짜 메모 | 같은 "메모" 캘린더의 그 날짜 일정. 달력 칸에는 📝 표시만 나와 주말 칸이 비어 있음 | |
+| Claude 와 메모 공유 | 메모도 구글 캘린더에 있으므로 Claude 의 구글 캘린더 커넥터가 "메모" 캘린더를 그대로 읽고 씀. 저장 규칙은 캘린더 설명에 적혀 있어 Claude 가 보고 따라 할 수 있음 | [CalendarList](https://developers.google.com/calendar/api/v3/reference/calendarList) |
 | 로그인 | 설치형 앱 OAuth(루프백 + PKCE). 비밀값은 저장소에 없음 | [OAuth for desktop apps](https://developers.google.com/identity/protocols/oauth2/native-app) |
+
+## 메모 쓰기
+
+- 위쪽 **📝 메모** 버튼 → 왼쪽은 분류별 메모장 목록, 오른쪽은 편집기.
+- **＋** 새 메모장(분류 머리줄의 ＋ 는 그 분류 안에 만듦). 분류 칸에 새 이름을 쓰면 새 분류가 생깁니다.
+- 본문: Enter 줄바꿈, Ctrl+Enter 또는 바깥 클릭 = 저장, Esc = 취소. 이름·분류 칸은 Enter 로 저장.
+- 분류 머리줄: 클릭 = 접기/펴기, 더블클릭 = 분류 이름 바꾸기(그 분류의 메모장 전부).
+- 🗑 는 두 번 눌러야 지워집니다.
+- 달력 칸의 날짜 옆 📝 를 누르면 그 날짜 메모를 씁니다. 메모가 있는 날만 📝 가 보입니다.
+- 예전에 로그인한 PC는 메모 권한이 없어서 **"메모 쓰려면 다시 로그인"** 버튼이 나옵니다. 한 번만 누르면 됩니다.
+
+추가로 받는 권한은 둘입니다. `calendar.app.created`(이 앱이 만든 캘린더만 만들고 고침), `calendar.calendarlist.readonly`(다른 PC에서 이미 만든 "메모" 캘린더를 찾기 위한 목록 읽기). 이미 "메모"라는 캘린더를 직접 만들어 두었다면 새로 만들지 않고 그것을 씁니다.
 
 ## 처음 한 번: 구글 API 준비
 

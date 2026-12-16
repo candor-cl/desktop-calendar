@@ -82,6 +82,31 @@ async fn save_event(id: Option<String>, date: String, end_date: String, summary:
     gcal::save(id, date, end_date, summary).await
 }
 
+#[tauri::command]
+fn memo_ready() -> bool {
+    gcal::memo_ready()
+}
+#[tauri::command]
+async fn list_pads() -> Result<Vec<gcal::Pad>, String> {
+    gcal::list_pads().await
+}
+#[tauri::command]
+async fn save_pad(id: Option<String>, cat: String, name: String, body: String) -> Result<gcal::Pad, String> {
+    gcal::save_pad(id, cat, name, body).await
+}
+#[tauri::command]
+async fn delete_memo(id: String) -> Result<(), String> {
+    gcal::delete_memo(id).await
+}
+#[tauri::command]
+async fn list_day_memos(time_min: String, time_max: String) -> Result<Vec<gcal::Ev>, String> {
+    gcal::list_day_memos(&time_min, &time_max).await
+}
+#[tauri::command]
+async fn save_day_memo(id: Option<String>, date: String, end_date: String, text: String) -> Result<Option<gcal::Ev>, String> {
+    gcal::save_day_memo(id, date, end_date, text).await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
@@ -95,7 +120,8 @@ fn main() {
             let _ = app.get_webview_window("main");
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, autostart, set_done, gcal_status, gcal_login, list_events, search_events, save_event])
+        .invoke_handler(tauri::generate_handler![desktop_icons, auto_place, set_holes, autostart, set_done, gcal_status, gcal_login, list_events, search_events, save_event,
+            memo_ready, list_pads, save_pad, delete_memo, list_day_memos, save_day_memo])
         .run(tauri::generate_context!())
         .expect("error while running app");
 }
