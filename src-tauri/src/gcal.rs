@@ -14,8 +14,14 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const SCOPE: &str = "https://www.googleapis.com/auth/calendar.events";
+// calendar.events: 모든 캘린더의 일정 보기·편집.
+// calendar.app.created: 이 앱이 만든 보조 캘린더("메모")를 만들고 그 안의 일정을 다룸.
+// calendar.calendarlist.readonly: 다른 PC에서 이미 만든 "메모" 캘린더를 찾기 위한 목록 읽기(읽기 전용).
+// https://developers.google.com/identity/protocols/oauth2/scopes#calendar
+const SCOPE: &str = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+const MEMO_SCOPE: &str = "calendar.app.created";
 const API: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const CAL_API: &str = "https://www.googleapis.com/calendar/v3";
 
 #[derive(Deserialize)]
 struct Secret {
@@ -31,6 +37,9 @@ struct Token {
     access_token: String,
     refresh_token: String,
     expires_at: u64,
+    /// 받은 권한 목록(공백 구분). 예전 token.json 에는 없으므로 기본값은 빈 문자열.
+    #[serde(default)]
+    scope: String,
 }
 #[derive(Serialize)]
 pub struct Ev {
@@ -123,6 +132,7 @@ pub async fn login() -> Result<(), String> {
         access_token: v["access_token"].as_str().ok_or(format!("토큰 오류: {v}"))?.into(),
         refresh_token: v["refresh_token"].as_str().unwrap_or_default().into(),
         expires_at: now() + v["expires_in"].as_u64().unwrap_or(3600) - 60,
+        scope: v["scope"].as_str().unwrap_or(SCOPE).into(),
     };
     std::fs::create_dir_all(token_path().parent().unwrap()).ok();
     std::fs::write(token_path(), serde_json::to_string(&t).unwrap()).map_err(|e| e.to_string())
@@ -186,9 +196,21 @@ pub async fn list(time_min: &str, time_max: &str) -> Result<Vec<Ev>, String> {
 /// 메모 검색: 제목·설명·장소 전체 텍스트 검색(events.list 의 q 파라미터).
 /// https://developers.google.com/calendar/api/v3/reference/events/list
 pub async fn search(q: &str) -> Result<Vec<Ev>, String> {
+    let mut out = search_in(API, q).await?;
+    // 날짜별 메모도 함께 검색(메모 권한이 없으면 조용히 건너뜀).
+    if let Ok(cal) = memo_calendar().await {
+        if let Ok(m) = search_in(&events_url(&cal), q).await {
+            out.extend(m.into_iter().filter(|e| e.date != PAD_DATE));
+            out.sort_by(|a, b| a.date.cmp(&b.date));
+        }
+    }
+    Ok(out)
+}
+
+async fn search_in(url: &str, q: &str) -> Result<Vec<Ev>, String> {
     let tok = access_token().await?;
     let v: Value = reqwest::Client::new()
-        .get(API)
+        .get(url)
         .bearer_auth(tok)
         .query(&[("q", q), ("singleEvents", "true"), ("orderBy", "startTime"), ("maxResults", "250")])
         .send().await.map_err(|e| e.to_string())?
@@ -234,9 +256,215 @@ pub async fn set_done(id: String, done: bool) -> Result<(), String> {
     Ok(())
 }
 
+// ───────────────────────── 메모 ─────────────────────────
+// 메모는 구글의 보조 캘린더 "메모"에 둔다. 폰·다른 PC·Claude(구글 캘린더 커넥터)에서도 그대로 보인다.
+//  - 메모장: 2000-01-01 하루 종일 일정 하나 = 메모장 하나. 제목 "[분류] 이름", 설명 = 본문.
+//    (오래된 날짜라 폰 달력을 어지럽히지 않는다.)
+//  - 날짜 메모: 그 날짜의 하루 종일 일정. 달력 칸에는 📝 표시만 나온다.
+// 이 규칙은 캘린더 설명에도 적어 두어, Claude 가 캘린더 목록만 보고도 같은 방식으로 읽고 쓸 수 있다.
+
+pub const PAD_DATE: &str = "2000-01-01";
+const MEMO_NAME: &str = "메모";
+const MEMO_DESC: &str = "desktop-calendar 메모장. 규칙: 2000-01-01 하루 종일 일정 = 메모장 하나(제목 \"[분류] 이름\", 설명 = 본문). 그 밖의 날짜의 하루 종일 일정 = 그날의 메모(첫 줄 = 제목, 나머지 = 설명).";
+
+static MEMO_CAL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn events_url(cal: &str) -> String {
+    format!("{CAL_API}/calendars/{}/events", urlencoding::encode(cal))
+}
+
+fn api_err(v: &Value) -> Result<(), String> {
+    match v.get("error") {
+        Some(e) => Err(e["message"].as_str().unwrap_or("API 오류").into()),
+        None => Ok(()),
+    }
+}
+
+/// 메모 권한이 있는 토큰인지. 예전 로그인(일정 권한만)이면 다시 로그인해야 한다.
+pub fn memo_ready() -> bool {
+    std::fs::read_to_string(token_path())
+        .ok()
+        .and_then(|s| serde_json::from_str::<Token>(&s).ok())
+        .map(|t| t.scope.contains(MEMO_SCOPE))
+        .unwrap_or(false)
+}
+
+/// "메모" 캘린더 id. 처음 한 번은 캘린더 목록에서 찾고, 없으면 만든다.
+/// https://developers.google.com/calendar/api/v3/reference/calendarList/list
+/// https://developers.google.com/calendar/api/v3/reference/calendars/insert
+async fn memo_calendar() -> Result<String, String> {
+    if let Some(id) = MEMO_CAL.lock().unwrap().clone() {
+        return Ok(id);
+    }
+    if !memo_ready() {
+        return Err("메모를 쓰려면 구글에 다시 로그인하세요(메모 캘린더 권한 추가)".into());
+    }
+    let tok = access_token().await?;
+    let http = reqwest::Client::new();
+    let mut page: Option<String> = None;
+    let mut found: Option<String> = None;
+    loop {
+        let mut q = vec![("minAccessRole", "owner".to_string()), ("maxResults", "250".to_string())];
+        if let Some(p) = &page {
+            q.push(("pageToken", p.clone()));
+        }
+        let v: Value = http.get(format!("{CAL_API}/users/me/calendarList")).bearer_auth(&tok).query(&q)
+            .send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+        api_err(&v)?;
+        for c in v["items"].as_array().into_iter().flatten() {
+            if c["summary"].as_str() == Some(MEMO_NAME) {
+                // 이 앱이 만든 것(설명에 표식)을 우선, 아니면 사용자가 직접 만든 "메모" 캘린더도 쓴다.
+                let mine = c["description"].as_str().is_some_and(|d| d.starts_with("desktop-calendar"));
+                if mine || found.is_none() {
+                    found = c["id"].as_str().map(String::from);
+                }
+                if mine {
+                    break;
+                }
+            }
+        }
+        page = v["nextPageToken"].as_str().map(String::from);
+        if page.is_none() {
+            break;
+        }
+    }
+    let id = match found {
+        Some(id) => id,
+        None => {
+            let v: Value = http.post(format!("{CAL_API}/calendars")).bearer_auth(&tok)
+                .json(&json!({ "summary": MEMO_NAME, "description": MEMO_DESC }))
+                .send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+            api_err(&v)?;
+            v["id"].as_str().ok_or("메모 캘린더를 만들지 못했습니다")?.to_string()
+        }
+    };
+    *MEMO_CAL.lock().unwrap() = Some(id.clone());
+    Ok(id)
+}
+
+#[derive(Serialize)]
+pub struct Pad {
+    pub id: String,
+    pub cat: String,
+    pub name: String,
+    pub body: String,
+    pub updated: String,
+}
+
+/// "[분류] 이름" → (분류, 이름). 대괄호가 없으면 분류 없음.
+fn split_pad_title(t: &str) -> (String, String) {
+    let t = t.trim();
+    if let Some(rest) = t.strip_prefix('[') {
+        if let Some((cat, name)) = rest.split_once(']') {
+            return (cat.trim().to_string(), name.trim().to_string());
+        }
+    }
+    (String::new(), t.to_string())
+}
+fn pad_title(cat: &str, name: &str) -> String {
+    let name = if name.trim().is_empty() { "제목 없음" } else { name.trim() };
+    if cat.trim().is_empty() { name.to_string() } else { format!("[{}] {}", cat.trim(), name) }
+}
+fn to_pad(e: &Value) -> Pad {
+    let (cat, name) = split_pad_title(e["summary"].as_str().unwrap_or(""));
+    Pad {
+        id: e["id"].as_str().unwrap_or("").into(),
+        cat,
+        name,
+        body: e["description"].as_str().unwrap_or("").replace("\r\n", "\n"),
+        updated: e["updated"].as_str().unwrap_or("").into(),
+    }
+}
+
+async fn memo_events(time_min: &str, time_max: &str) -> Result<Vec<Value>, String> {
+    let cal = memo_calendar().await?;
+    let tok = access_token().await?;
+    let v: Value = reqwest::Client::new().get(events_url(&cal)).bearer_auth(tok)
+        .query(&[("timeMin", time_min), ("timeMax", time_max), ("singleEvents", "true"), ("maxResults", "2500")])
+        .send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+    api_err(&v)?;
+    Ok(v["items"].as_array().cloned().unwrap_or_default())
+}
+
+pub async fn list_pads() -> Result<Vec<Pad>, String> {
+    let items = memo_events("1999-12-30T00:00:00Z", "2000-01-03T00:00:00Z").await?;
+    Ok(items.iter().filter(|e| e["start"]["date"].as_str() == Some(PAD_DATE)).map(to_pad).collect())
+}
+
+/// 메모장 저장. id 없으면 새로 만든다. 이름·분류·본문을 한꺼번에 덮어쓴다.
+pub async fn save_pad(id: Option<String>, cat: String, name: String, body: String) -> Result<Pad, String> {
+    let cal = memo_calendar().await?;
+    let tok = access_token().await?;
+    let http = reqwest::Client::new();
+    let summary = pad_title(&cal_safe(&cat), &name);
+    let req = match id {
+        Some(id) => http.patch(format!("{}/{}", events_url(&cal), id)).json(&json!({ "summary": summary, "description": body })),
+        None => http.post(events_url(&cal)).json(&json!({
+            "summary": summary, "description": body,
+            "start": { "date": PAD_DATE }, "end": { "date": "2000-01-02" },
+            "transparency": "transparent",
+        })),
+    };
+    let v: Value = req.bearer_auth(tok).send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+    api_err(&v)?;
+    Ok(to_pad(&v))
+}
+/// 분류 이름에 대괄호가 들어가면 제목 규칙이 깨지므로 뺀다.
+fn cal_safe(cat: &str) -> String {
+    cat.replace(['[', ']'], "")
+}
+
+pub async fn delete_memo(id: String) -> Result<(), String> {
+    let cal = memo_calendar().await?;
+    let tok = access_token().await?;
+    let r = reqwest::Client::new().delete(format!("{}/{}", events_url(&cal), id)).bearer_auth(tok)
+        .send().await.map_err(|e| e.to_string())?;
+    if r.status().is_success() || r.status().as_u16() == 410 { Ok(()) } else { Err(format!("삭제 실패 ({})", r.status())) }
+}
+
+/// 날짜 메모 (이 기간의 메모 캘린더 하루 종일 일정). 메모장(2000-01-01)은 뺀다.
+pub async fn list_day_memos(time_min: &str, time_max: &str) -> Result<Vec<Ev>, String> {
+    let items = memo_events(time_min, time_max).await?;
+    Ok(items.iter().map(to_ev).filter(|e| e.date != PAD_DATE).collect())
+}
+
+/// 날짜 메모 저장. 글이 비면 삭제. 저장 모양은 일반 일정과 같다(첫 줄 제목, 나머지 설명).
+pub async fn save_day_memo(id: Option<String>, date: String, end_date: String, text: String) -> Result<Option<Ev>, String> {
+    let cal = memo_calendar().await?;
+    let (summary, description) = split_text(&text);
+    if summary.is_empty() {
+        if let Some(id) = id {
+            delete_memo(id).await?;
+        }
+        return Ok(None);
+    }
+    let tok = access_token().await?;
+    let http = reqwest::Client::new();
+    let req = match id {
+        Some(id) => http.patch(format!("{}/{}", events_url(&cal), id)).json(&json!({ "summary": summary, "description": description })),
+        None => http.post(events_url(&cal)).json(&json!({
+            "summary": summary, "description": description,
+            "start": { "date": date }, "end": { "date": end_date }, "transparency": "transparent",
+        })),
+    };
+    let v: Value = req.bearer_auth(tok).send().await.map_err(|e| e.to_string())?.json().await.map_err(|e| e.to_string())?;
+    api_err(&v)?;
+    Ok(Some(to_ev(&v)))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::split_text;
+    use super::{pad_title, split_pad_title, split_text};
+    #[test]
+    fn pad_titles_round_trip() {
+        assert_eq!(split_pad_title("[수업] 2학년 진도"), ("수업".into(), "2학년 진도".into()));
+        assert_eq!(split_pad_title("장보기"), (String::new(), "장보기".into()));
+        assert_eq!(split_pad_title(" [ 집 ]  "), ("집".into(), String::new()));
+        assert_eq!(pad_title("수업", "진도"), "[수업] 진도");
+        assert_eq!(pad_title("", ""), "제목 없음");
+        let (c, n) = split_pad_title(&pad_title("업무", "회의록"));
+        assert_eq!((c.as_str(), n.as_str()), ("업무", "회의록"));
+    }
     #[test]
     fn splits_first_line_as_title() {
         assert_eq!(split_text("회의\n3층 회의실\n노트북"), ("회의".into(), "3층 회의실\n노트북".into()));

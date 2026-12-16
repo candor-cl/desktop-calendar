@@ -10,7 +10,8 @@
     <h1 id="title" data-tauri-drag-region></h1>
     <button id="next">›</button>
     <input id="q" placeholder="🔍 메모 검색" />
-    <button id="listbtn" title="이번 달 메모 한눈에">📋 목록</button>
+    <button id="listbtn" title="이번 달 일정 한눈에">📋 목록</button>
+    <button id="memobtn" title="분류별 메모장">📝 메모</button>
     <span id="status"></span>
     <button id="login" hidden>구글 로그인</button>
     <button id="place" title="아이콘 없는 빈 자리로 이동">빈 자리로</button>
@@ -26,6 +27,27 @@
   <div id="dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
   <main id="grid"></main>
   <section id="list" hidden></section>
+  <!-- 메모장: 왼쪽은 분류별 메모장 목록, 오른쪽은 편집기. 구글의 "메모" 캘린더에 저장된다. -->
+  <section id="memo" hidden>
+    <aside>
+      <div class="mtools">
+        <input id="mq" placeholder="🔍 메모 찾기" />
+        <button id="padnew" title="새 메모장">＋</button>
+      </div>
+      <div id="padlist"></div>
+      <button id="memologin" hidden>메모 쓰려면 다시 로그인</button>
+    </aside>
+    <div id="pad">
+      <div class="padhead">
+        <input id="padcat" placeholder="분류" list="cats" />
+        <datalist id="cats"></datalist>
+        <input id="padname" placeholder="메모장 이름" />
+        <button id="paddel" title="이 메모 지우기">🗑</button>
+      </div>
+      <textarea id="padbody" spellcheck="false" placeholder="여기에 바로 쓰세요. Enter 줄바꿈 · Ctrl+Enter 또는 바깥 클릭이면 저장 · Esc 취소"></textarea>
+      <div id="padinfo"></div>
+    </div>
+  </section>
   <!-- 가장자리 크기조절 손잡이: 보이지 않고, 마우스를 대면 커서만 바뀐다 -->
   <div class="rz" data-dir="North"></div><div class="rz" data-dir="South"></div>
   <div class="rz" data-dir="West"></div><div class="rz" data-dir="East"></div>

@@ -7,6 +7,8 @@ const rfc = (d) => { const o = -d.getTimezoneOffset(); return `${ymd(d)}T00:00:0
 
 let cur = new Date(); cur.setDate(1);
 let events = [];
+let dayMemos = []; // 날짜 메모 (구글 "메모" 캘린더)
+let memoOK = false; // 메모 권한이 있는 로그인인지
 let editing = false;
 
 function status(t) { $("#status").textContent = t; }
@@ -23,6 +25,15 @@ function render() {
     cell.className = "day" + (d.getMonth() !== cur.getMonth() ? " other" : "") + (key === today ? " today" : "");
     cell.dataset.date = key;
     cell.innerHTML = `<span class="num${d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : ""}">${d.getDate()} <small>${lunar(d)}</small></span>`;
+    // 날짜 메모: 칸에는 📝 표시만(주말 칸을 메모로 채우지 않아도 됨). 누르면 메모 화면에서 바로 편집.
+    const dm = dayMemos.find((m) => m.date === key);
+    const mk = document.createElement("button");
+    mk.className = "dm" + (dm ? "" : " empty");
+    mk.textContent = "📝";
+    mk.title = dm ? dm.summary : "이 날짜에 메모 쓰기";
+    mk.onclick = (e) => { e.stopPropagation(); openDayMemo(key); };
+    mk.ondblclick = (e) => e.stopPropagation();
+    cell.querySelector(".num").append(mk);
     for (const ev of events.filter((e) => e.date === key)) cell.append(input(key, ev));
     cell.append(input(key, null));
     // 한 번 클릭은 아무 일 없음(실수 방지), 더블클릭하면 편집.
@@ -104,10 +115,12 @@ async function load() {
   const end = new Date(start); end.setDate(start.getDate() + 42);
   try {
     events = await invoke("list_events", { timeMin: rfc(start), timeMax: rfc(end) });
+    if (memoOK) dayMemos = await invoke("list_day_memos", { timeMin: rfc(start), timeMax: rfc(end) }).catch((e) => (status(String(e)), dayMemos));
     status("동기화 " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
   } catch (e) { status(String(e)); }
   render();
-  if (!$("#list").hidden && !$("#q").value.trim()) monthList();
+  if (view === "list" && !$("#q").value.trim()) monthList();
+  if (view === "memo") loadPads();
 }
 
 // 칸은 그대로 두고, 아이콘이 있는 자리만 작게 구멍을 뚫는다(아이콘이 보이고 클릭도 됨).
@@ -197,26 +210,32 @@ function listView(items, heading) {
     row.querySelector(".d").textContent = `${d.getMonth() + 1}/${d.getDate()} (${DOW[d.getDay()]})`;
     row.querySelector(".t").textContent = ev.summary;
     row.title = ev.date;
-    row.onclick = () => { cur = new Date(d.getFullYear(), d.getMonth(), 1); showList(false); load(); };
+    row.onclick = () => { cur = new Date(d.getFullYear(), d.getMonth(), 1); showView("grid"); load(); };
     box.append(row);
   }
 }
-function showList(on) {
-  $("#list").hidden = !on; $("#grid").hidden = on; $("#dow").hidden = on;
-  $("#listbtn").textContent = on ? "📅 달력" : "📋 목록";
-  if (!on) avoidIcons();
+// 화면 전환: 달력(grid) / 목록(list) / 메모(memo). 창 크기는 그대로 두고 안쪽만 바꾼다(아이콘 피하기 유지).
+let view = "grid";
+function showView(v) {
+  view = v;
+  $("#grid").hidden = $("#dow").hidden = v !== "grid";
+  $("#list").hidden = v !== "list";
+  $("#memo").hidden = v !== "memo";
+  $("#listbtn").textContent = v === "list" ? "📅 달력" : "📋 목록";
+  $("#memobtn").textContent = v === "memo" ? "📅 달력" : "📝 메모";
+  if (v === "grid") avoidIcons();
 }
 function monthList() {
   const m = `${cur.getFullYear()}-${pad(cur.getMonth() + 1)}`;
   listView(events.filter((e) => e.date.startsWith(m)), `${cur.getFullYear()}년 ${cur.getMonth() + 1}월`);
 }
-$("#listbtn").onclick = () => { const on = $("#list").hidden; showList(on); if (on) monthList(); };
+$("#listbtn").onclick = () => { if (view === "list") showView("grid"); else { monthList(); showView("list"); } };
 $("#q").addEventListener("keydown", async (e) => {
   if (e.key !== "Enter") return;
   const q = $("#q").value.trim();
-  if (!q) { monthList(); showList(true); return; }
+  if (!q) { monthList(); showView("list"); return; }
   status("검색 중…");
-  try { listView(await invoke("search_events", { q }), `"${q}" 검색`); showList(true); status(""); }
+  try { listView(await invoke("search_events", { q }), `"${q}" 검색`); showView("list"); status(""); }
   catch (err) { status(String(err)); }
 });
 $("#q").addEventListener("focus", () => (editing = true));
@@ -227,14 +246,238 @@ $("#next").onclick = () => { cur.setMonth(cur.getMonth() + 1); load(); };
 $("#place").onclick = async () => { await invoke("auto_place"); saveBounds(); };
 $("#login").onclick = async () => {
   status("브라우저에서 로그인하세요…");
-  try { await invoke("gcal_login"); $("#login").hidden = true; load(); } catch (e) { status(String(e)); }
+  try { await invoke("gcal_login"); $("#login").hidden = true; await checkMemo(); load(); } catch (e) { status(String(e)); }
 };
+$("#memologin").onclick = () => $("#login").onclick();
 window.addEventListener("resize", () => avoidIcons());
 window.addEventListener("focus", load);
 
+// ───────────── 메모장 ─────────────
+// 구글 "메모" 캘린더에 저장. 메모장 하나 = 일정 하나(제목 "[분류] 이름", 설명 = 본문).
+// 분류는 몇 개든 늘어날 수 있으므로 고정 탭이 아니라 왼쪽 목록에서 분류별로 묶어 보여 준다.
+let pads = [];
+let sel = null;   // { kind: "pad", id } | { kind: "day", date, id }
+let snap = null;  // 마지막으로 저장된 값 (Esc 로 되돌리기 / 바뀐 게 없으면 저장 안 함)
+const closedCats = new Set(JSON.parse(localStorage.getItem("closedCats") || "[]"));
+const NOCAT = "분류 없음";
+
+async function checkMemo() {
+  memoOK = await invoke("memo_ready").catch(() => false);
+  $("#memologin").hidden = memoOK;
+  $("#padnew").disabled = !memoOK;
+}
+
+async function loadPads() {
+  if (!memoOK || editing) { renderPads(); return; }
+  try { pads = await invoke("list_pads"); } catch (e) { status(String(e)); }
+  // 폰이나 Claude 가 지금 열린 메모장을 고쳤으면 편집기에도 반영(입력 중이 아닐 때만).
+  const p = sel?.kind === "pad" && pads.find((x) => x.id === sel.id);
+  if (p && (p.body !== snap?.body || p.name !== snap?.name || p.cat !== snap?.cat)) { openPad(p); return; }
+  renderPads();
+}
+
+function renderPads() {
+  const box = $("#padlist"); box.innerHTML = "";
+  const q = $("#mq").value.trim().toLowerCase();
+  const hit = (p) => !q || `${p.cat}\n${p.name}\n${p.body}`.toLowerCase().includes(q);
+  const groups = new Map();
+  for (const p of pads.filter(hit)) {
+    const c = p.cat || NOCAT;
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push(p);
+  }
+  const cats = [...groups.keys()].sort((a, b) => (a === NOCAT) - (b === NOCAT) || a.localeCompare(b, "ko"));
+  $("#cats").innerHTML = "";
+  for (const c of new Set(pads.map((p) => p.cat).filter(Boolean))) $("#cats").append(Object.assign(document.createElement("option"), { value: c }));
+  for (const c of cats) {
+    const list = groups.get(c).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+    box.append(groupHead(c, list.length, q));
+    const items = document.createElement("div"); items.className = "items";
+    for (const p of list) items.append(padItem(p.name, "", sel?.kind === "pad" && sel.id === p.id, () => openPad(p)));
+    box.append(items);
+  }
+  // 날짜 메모 (지금 보는 달 근처)
+  const dms = dayMemos.filter((m) => !q || m.summary.toLowerCase().includes(q));
+  if (dms.length) {
+    box.append(groupHead("📅 날짜 메모", dms.length, q, true));
+    const items = document.createElement("div"); items.className = "items";
+    for (const m of dms) {
+      const d = new Date(m.date + "T00:00:00");
+      items.append(padItem(m.summary.split("\n")[0], `${d.getMonth() + 1}/${d.getDate()}`, sel?.kind === "day" && sel.date === m.date, () => openDayMemo(m.date)));
+    }
+    box.append(items);
+  }
+  if (!pads.length && !dms.length) box.innerHTML = `<div class="pitem" style="opacity:.6;cursor:default">${memoOK ? (q ? "찾는 메모가 없어요" : "＋ 를 눌러 첫 메모장을 만드세요") : ""}</div>`;
+}
+
+function padItem(text, small, on, open) {
+  const el = document.createElement("div");
+  el.className = "pitem" + (on ? " on" : "");
+  el.textContent = text || "제목 없음";
+  if (small) el.prepend(Object.assign(document.createElement("small"), { textContent: small + " " }));
+  el.onclick = open;
+  return el;
+}
+
+// 분류 머리줄: 클릭 = 접기/펴기, 더블클릭 = 분류 이름 바꾸기(그 분류의 메모장 모두), ＋ = 이 분류에 새 메모장
+function groupHead(cat, n, q, fixed) {
+  const h = document.createElement("div");
+  h.className = "grp" + (closedCats.has(cat) && !q ? " closed" : "");
+  h.innerHTML = `<span class="arrow"></span><span class="name"></span><span class="cnt">${n}</span>`;
+  h.querySelector(".arrow").textContent = h.classList.contains("closed") ? "▸" : "▾";
+  h.querySelector(".name").textContent = cat;
+  h.onclick = () => {
+    closedCats.has(cat) ? closedCats.delete(cat) : closedCats.add(cat);
+    localStorage.setItem("closedCats", JSON.stringify([...closedCats]));
+    renderPads();
+  };
+  if (fixed) return h;
+  const add = document.createElement("button");
+  add.className = "add"; add.textContent = "＋"; add.title = `"${cat}"에 새 메모장`;
+  add.onclick = (e) => { e.stopPropagation(); newPad(cat === NOCAT ? "" : cat); };
+  h.append(add);
+  if (cat !== NOCAT) h.ondblclick = (e) => { e.stopPropagation(); renameCat(h, cat); };
+  return h;
+}
+
+function renameCat(h, cat) {
+  const inp = document.createElement("input"); inp.value = cat;
+  h.querySelector(".name").replaceWith(inp);
+  inp.onclick = (e) => e.stopPropagation();
+  editing = true; inp.focus(); inp.select();
+  let done = false;
+  const finish = async (ok) => {
+    if (done) return; done = true; editing = false;
+    const to = inp.value.trim().replace(/[\[\]]/g, "");
+    if (ok && to && to !== cat) {
+      status("분류 이름 바꾸는 중…");
+      try {
+        for (const p of pads.filter((p) => p.cat === cat)) Object.assign(p, await invoke("save_pad", { id: p.id, cat: to, name: p.name, body: p.body }));
+        if (closedCats.delete(cat)) closedCats.add(to);
+        status("");
+      } catch (e) { status(String(e)); }
+    }
+    renderPads();
+  };
+  inp.onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) finish(true); if (e.key === "Escape") finish(false); };
+  inp.onblur = () => finish(true);
+}
+
+function fill(kind, cat, name, body) {
+  $("#pad").className = kind === "day" ? "day" : "";
+  $("#padcat").value = cat; $("#padname").value = name; $("#padbody").value = body;
+  snap = { cat, name, body };
+  $("#paddel").classList.remove("confirm");
+}
+
+function openPad(p) {
+  sel = { kind: "pad", id: p.id };
+  fill("pad", p.cat, p.name, p.body);
+  $("#padinfo").textContent = p.updated ? "저장됨 · " + new Date(p.updated).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  renderPads();
+}
+
+function openDayMemo(date) {
+  showView("memo");
+  if (!memoOK) return;
+  const m = dayMemos.find((x) => x.date === date);
+  const d = new Date(date + "T00:00:00");
+  sel = { kind: "day", date, id: m?.id ?? null };
+  fill("day", "", `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]}) 메모`, m?.summary ?? "");
+  $("#padinfo").textContent = "이 날짜 칸에 📝 로 표시됩니다";
+  renderPads();
+  $("#padbody").focus();
+}
+
+async function newPad(cat) {
+  if (!memoOK) return;
+  try {
+    const p = await invoke("save_pad", { id: null, cat, name: "새 메모", body: "" });
+    pads.push(p); openPad(p);
+    $("#padname").focus(); $("#padname").select();
+  } catch (e) { status(String(e)); }
+}
+
+// 저장: 값은 await 전에 모두 읽어 둔다(다른 메모장을 누르는 사이 바뀌지 않게).
+async function savePad() {
+  if (!sel || !snap) return;
+  const s = sel, cat = $("#padcat").value.trim().replace(/[\[\]]/g, ""), name = $("#padname").value.trim(), body = $("#padbody").value;
+  if (s.kind === "pad" && cat === snap.cat && name === snap.name && body === snap.body) return;
+  if (s.kind === "day" && body === snap.body) return;
+  const prev = snap;
+  snap = { cat, name, body };
+  const els = [$("#padbody"), $("#padcat"), $("#padname")];
+  els.forEach((e) => e.classList.add("saving"));
+  try {
+    if (s.kind === "pad") {
+      const p = await invoke("save_pad", { id: s.id, cat, name, body });
+      const i = pads.findIndex((x) => x.id === s.id); if (i >= 0) pads[i] = p;
+      if (sel === s) $("#padinfo").textContent = "저장됨 · 방금";
+    } else {
+      const end = new Date(s.date + "T00:00:00"); end.setDate(end.getDate() + 1);
+      const r = await invoke("save_day_memo", { id: s.id, date: s.date, endDate: ymd(end), text: body });
+      dayMemos = dayMemos.filter((m) => m.date !== s.date);
+      if (r) { dayMemos.push(r); s.id = r.id; } else s.id = null;
+      if (sel === s) $("#padinfo").textContent = r ? "저장됨 · 방금" : "비워서 지웠습니다";
+      render();
+    }
+    els.forEach((e) => e.classList.remove("saving", "err"));
+    renderPads();
+  } catch (e) {
+    els.forEach((x) => x.classList.replace("saving", "err"));
+    if (sel === s) snap = prev; // 다음에 바깥을 누르면 다시 저장 시도
+    status(String(e));
+  }
+}
+
+// 지우기: 실수 방지로 두 번 눌러야 지워진다(3초 안에).
+$("#paddel").onclick = async () => {
+  const b = $("#paddel");
+  if (!sel?.id && sel?.kind !== "day") return;
+  if (!b.classList.contains("confirm")) {
+    b.classList.add("confirm"); b.textContent = "지울까요?";
+    setTimeout(() => { b.classList.remove("confirm"); b.textContent = "🗑"; }, 3000);
+    return;
+  }
+  b.classList.remove("confirm"); b.textContent = "🗑";
+  const s = sel;
+  try {
+    if (s.id) await invoke("delete_memo", { id: s.id });
+    if (s.kind === "pad") pads = pads.filter((p) => p.id !== s.id);
+    else { dayMemos = dayMemos.filter((m) => m.date !== s.date); render(); }
+    sel = null; snap = null; $("#pad").className = "none"; renderPads();
+  } catch (e) { status(String(e)); }
+};
+
+// 편집 키: 이름·분류 칸은 Enter = 저장, 본문은 Enter = 줄바꿈 / Ctrl+Enter = 저장. Esc = 취소. 바깥 클릭 = 저장.
+for (const id of ["#padcat", "#padname", "#padbody"]) {
+  const el = $(id);
+  el.addEventListener("focus", () => (editing = true));
+  el.addEventListener("blur", () => { editing = false; savePad(); });
+  el.addEventListener("keydown", (e) => {
+    const commit = e.key === "Enter" && !e.isComposing && (id !== "#padbody" || e.ctrlKey || e.metaKey);
+    if (commit) { e.preventDefault(); el.blur(); }
+    if (e.key === "Escape" && snap) {
+      $("#padcat").value = snap.cat; $("#padname").value = snap.name; $("#padbody").value = snap.body;
+      el.blur();
+    }
+  });
+}
+$("#mq").addEventListener("input", renderPads);
+$("#mq").addEventListener("focus", () => (editing = true));
+$("#mq").addEventListener("blur", () => (editing = false));
+$("#padnew").onclick = () => newPad("");
+$("#memobtn").onclick = async () => {
+  if (view === "memo") { showView("grid"); return; }
+  showView("memo");
+  if (!sel) $("#pad").className = "none";
+  if (!memoOK) { $("#padlist").innerHTML = `<div class="pitem" style="white-space:normal;cursor:default">메모는 구글 캘린더의 "메모" 캘린더에 저장됩니다. 아래 버튼으로 한 번만 다시 로그인하면 됩니다.</div>`; return; }
+  await loadPads();
+};
+
 (async () => {
   if (!(await invoke("gcal_status"))) { $("#login").hidden = false; status("로그인 필요"); }
-  else load();
+  else { await checkMemo(); load(); }
   render();
   setInterval(load, 60_000);      // 폰/클로드에서 바꾼 일정이 1분 안에 반영
   setInterval(avoidIcons, 5_000); // 아이콘을 옮겨도 따라감

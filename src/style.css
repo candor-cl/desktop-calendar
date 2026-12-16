@@ -27,7 +27,7 @@ button:hover { background: #fff4; }
 #panel input[type=color] { width: 28px; height: 20px; border: 0; padding: 0; background: none; vertical-align: middle; }
 #q { background: #0005; color: inherit; border: 0; border-radius: 6px; padding: 3px 8px; width: 140px; font: inherit; }
 #list { flex: 1; overflow: auto; background: var(--cell); padding: 6px 12px; }
-#list[hidden], #grid[hidden], #dow[hidden] { display: none; }
+#list[hidden], #grid[hidden], #dow[hidden], #memo[hidden] { display: none; }
 #list h2 { font-size: 13px; margin: 8px 0 4px; opacity: .8; }
 #list .row { display: flex; gap: 12px; padding: 4px 6px; border-bottom: 1px solid #fff1; cursor: pointer; }
 #list .row:hover { background: #fff1; }
@@ -54,3 +54,38 @@ button:hover { background: #fff4; }
 .rz[data-dir=NorthWest], .rz[data-dir=NorthEast], .rz[data-dir=SouthWest], .rz[data-dir=SouthEast] { width: 8px; height: 8px; }
 .rz[data-dir=NorthWest] { top: 0; left: 0; cursor: nwse-resize; } .rz[data-dir=SouthEast] { bottom: 0; right: 0; cursor: nwse-resize; }
 .rz[data-dir=NorthEast] { top: 0; right: 0; cursor: nesw-resize; } .rz[data-dir=SouthWest] { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* 날짜 메모 표시: 메모가 있으면 📝, 없으면 칸에 마우스를 올렸을 때만 흐리게 보인다. */
+.num { display: flex; gap: 3px; align-items: baseline; }
+.dm { margin-left: auto; padding: 0 2px; background: none; font-size: 11px; line-height: 1; opacity: .9; }
+.dm.empty { opacity: 0; } .day:hover .dm.empty { opacity: .45; } .dm:hover { background: #fff3; opacity: 1; }
+
+/* 메모장 화면 */
+#memo { flex: 1; min-height: 0; display: flex; background: var(--cell); }
+#memo aside { width: 32%; min-width: 150px; max-width: 280px; display: flex; flex-direction: column; border-right: 1px solid #fff2; background: #0002; }
+.mtools { display: flex; gap: 4px; padding: 6px; }
+#mq { flex: 1; min-width: 0; background: #0005; color: inherit; border: 0; border-radius: 6px; padding: 3px 8px; font: inherit; }
+#padlist { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #fff5 transparent; padding-bottom: 6px; }
+.grp { display: flex; align-items: center; gap: 4px; padding: 6px 8px 2px; font-size: 11px; font-weight: 700; opacity: .8; cursor: pointer; user-select: none; }
+.grp .cnt { font-weight: 400; opacity: .7; }
+.grp .add { margin-left: auto; padding: 0 6px; font-size: 12px; opacity: 0; } .grp:hover .add { opacity: 1; }
+.grp input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #0008; border: 0; border-radius: 4px; padding: 1px 4px; }
+.grp.closed + .items { display: none; }
+.pitem { padding: 3px 8px 3px 18px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; margin: 0 4px; }
+.pitem small { opacity: .6; margin-left: 6px; }
+.pitem:hover { background: #fff1; } .pitem.on { background: #fff3; }
+#memologin { margin: 6px; }
+#pad { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 10px; gap: 4px; }
+.padhead { display: flex; gap: 6px; align-items: center; }
+.padhead input { background: transparent; color: inherit; border: 0; border-bottom: 1px solid #fff2; font: inherit; padding: 2px 4px; text-shadow: inherit; }
+.padhead input:focus { outline: none; border-bottom-color: #ffd54a; background: #0005; }
+#padcat { width: 90px; font-size: 12px; opacity: .85; }
+#padname { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; }
+#pad.day #padcat { display: none; } #pad.day #padname { pointer-events: none; border-bottom-color: transparent; }
+#padbody { flex: 1; min-height: 0; resize: none; background: transparent; color: inherit; border: 0; font: inherit; line-height: 1.5; text-shadow: inherit;
+  white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; padding: 4px; border-radius: 4px; scrollbar-width: thin; scrollbar-color: #fff5 transparent; }
+#padbody:focus { outline: none; background: #0005; }
+#padbody.saving, .padhead input.saving { color: #ffd54a; } #padbody.err { color: #ff8a8a; }
+#pad.none > * { visibility: hidden; }
+#padinfo { font-size: 11px; opacity: .6; text-align: right; }
+#paddel.confirm { background: #c33; }
