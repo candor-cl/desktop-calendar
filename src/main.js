@@ -34,7 +34,7 @@ function render() {
     mk.onclick = (e) => { e.stopPropagation(); openDayMemo(key); };
     mk.ondblclick = (e) => e.stopPropagation();
     cell.querySelector(".num").append(mk);
-    for (const ev of events.filter((e) => e.date === key)) cell.append(input(key, ev));
+    for (const ev of dayEvents(key)) cell.append(input(key, ev));
     cell.append(input(key, null));
     // 한 번 클릭은 아무 일 없음(실수 방지), 더블클릭하면 편집.
     cell.addEventListener("dblclick", (e) => {
@@ -55,7 +55,38 @@ function lunar(d) {
   return m && dd ? `(음)${parseInt(m)}.${parseInt(dd)}` : "";
 }
 
-// 일정 하나: [번호/✔] [내용]. 번호는 CSS counter 로 자동, 번호를 클릭하면 완료 토글.
+// 그날 일정을 화면 순서로: 남은 일이 위, 완료한 일이 아래.
+const dayEvents = (date) => sinkDone(events.filter((e) => e.date === date));
+
+// 일정 줄 하나를 제자리로 옮긴다. 칸 전체를 다시 그리지 않으므로 다른 줄의 입력은 끊기지 않는다.
+function place(wrap, ev) {
+  const cell = wrap.parentElement;
+  const list = dayEvents(ev.date);
+  const next = list[list.findIndex((e) => e.id === ev.id) + 1];
+  const before = next ? evRow(next.id, cell) : cell.querySelector(".ev.new");
+  if (before !== wrap.nextElementSibling) cell.insertBefore(wrap, before);
+}
+const evRow = (id, root = document) => root.querySelector(`.ev[data-id="${CSS.escape(id)}"]`);
+
+const doneEdits = new Map(); // 방금 누른 완료 표시 (keepDoneEdits 참고)
+function showDone(id, done) {
+  const ev = events.find((e) => e.id === id), wrap = evRow(id);
+  if (!ev || !wrap) return;
+  ev.done = done; wrap.classList.toggle("done", done);
+  place(wrap, ev);
+}
+async function toggleDone(ev) {
+  const edit = { done: !ev.done, savedAt: null };
+  doneEdits.set(ev.id, edit);
+  showDone(ev.id, edit.done);
+  try { await invoke("set_done", { id: ev.id, done: edit.done }); edit.savedAt = Date.now(); }
+  catch (e) {
+    if (doneEdits.get(ev.id) === edit) { doneEdits.delete(ev.id); showDone(ev.id, !edit.done); }
+    status(String(e));
+  }
+}
+
+// 일정 하나: [번호/✔] [내용]. 번호는 CSS counter 로 자동, 번호를 클릭하면 완료 토글(완료하면 아래로).
 // 내용은 여러 줄 글상자(textarea). 글이 길면 칸 너비에서 줄바꿈되고, 높이가 글에 맞게 늘어난다.
 function input(date, ev) {
   const wrap = document.createElement("div");
@@ -67,12 +98,8 @@ function input(date, ev) {
   wrap.append(no, el);
   el.value = ev ? ev.summary : "";
   if (!ev) el.placeholder = "+ 일정";
-  no.onclick = async () => {
-    if (!ev) return;
-    ev.done = !ev.done; wrap.classList.toggle("done", ev.done);
-    try { await invoke("set_done", { id: ev.id, done: ev.done }); }
-    catch (e) { ev.done = !ev.done; wrap.classList.toggle("done", ev.done); status(String(e)); }
-  };
+  if (ev) wrap.dataset.id = ev.id;
+  no.onclick = () => { if (ev) toggleDone(ev); };
   el.readOnly = true;
   let saved = el.value;
   const save = async () => {
@@ -84,7 +111,7 @@ function input(date, ev) {
       if (r) el.value = r.summary; // 앞뒤 빈 줄 정리 등, 저장된 그대로 보여 줌
       saved = el.value; fit(el);
       if (r && ev) ev.summary = r.summary;
-      if (r && !ev) { ev = r; events.push(r); wrap.classList.remove("new"); wrap.after(input(date, null)); }
+      if (r && !ev) { ev = r; events.push(r); wrap.dataset.id = r.id; wrap.classList.remove("new"); wrap.after(input(date, null)); place(wrap, r); }
       if (!r && ev) { events = events.filter((e) => e.id !== ev.id); wrap.remove(); }
       el.classList.remove("saving", "err");
     } catch (e) { el.classList.add("err"); status(String(e)); }
@@ -113,8 +140,9 @@ async function load() {
   if (editing) return; // 입력 중에는 화면을 갈아엎지 않음
   const start = new Date(cur); start.setDate(1 - cur.getDay());
   const end = new Date(start); end.setDate(start.getDate() + 42);
+  const startedAt = Date.now();
   try {
-    events = await invoke("list_events", { timeMin: rfc(start), timeMax: rfc(end) });
+    events = keepDoneEdits(await invoke("list_events", { timeMin: rfc(start), timeMax: rfc(end) }), doneEdits, startedAt);
     if (memoOK) dayMemos = await invoke("list_day_memos", { timeMin: rfc(start), timeMax: rfc(end) }).catch((e) => (status(String(e)), dayMemos));
     status("동기화 " + new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
   } catch (e) { status(String(e)); }
