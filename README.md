@@ -12,6 +12,7 @@
 | 그래도 겹치면 구멍 | 아이콘과 겹친 칸만큼 창 영역을 잘라냄. 그 부분은 그려지지 않고 클릭도 아이콘으로 감 | [SetWindowRgn](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowrgn), [CombineRgn](https://learn.microsoft.com/windows/win32/api/wingdi/nf-wingdi-combinergn) |
 | 즉시 편집 | 칸 더블클릭 → 입력 → Ctrl+Enter/다른 곳 클릭 시 자동 저장, 지우면 삭제, Esc 취소 | |
 | 여러 줄 메모 | Enter 는 줄바꿈. 긴 글은 칸 안에서 줄바꿈되고 그 주의 줄만 높아짐. 창 크기는 그대로, 넘치면 달력 안에서 스크롤 | [field-sizing](https://developer.mozilla.org/docs/Web/CSS/field-sizing), [fr 크기 계산](https://www.w3.org/TR/css-grid-1/#algo-find-fr-size) |
+| 끝난 일은 아래로 | 번호를 누르면 ✔ 완료되면서 그날 목록 맨 아래로 내려가고, 남은 일은 1, 2, 3… 으로 다시 매겨짐. ✔ 를 다시 누르면 원래 자리로. 구글에는 완료 여부만 저장하고 순서는 앱이 정함 | [extendedProperties](https://developers.google.com/calendar/api/guides/extended-properties) |
 | 구글에 저장되는 모양 | 첫 줄 = 일정 제목(summary), 나머지 줄 = 설명(description). 읽을 때 다시 이어 붙임 | [Events 리소스](https://developers.google.com/calendar/api/v3/reference/events) |
 | 실시간 동기화 | 구글 캘린더가 원본. 1분마다, 그리고 창에 포커스가 올 때 다시 읽음 | [Events API](https://developers.google.com/calendar/api/v3/reference/events) |
 | 메모장 | 구글에 **"메모" 캘린더**를 자동으로 만들어 저장. 메모장 하나 = 2000-01-01 하루 종일 일정 하나(제목 `[분류] 이름`, 설명 = 본문). 왼쪽 목록에서 분류별로 묶이고, 몇 개든 늘릴 수 있음 | [calendars.insert](https://developers.google.com/calendar/api/v3/reference/calendars/insert), [`calendar.app.created` 권한](https://developers.google.com/identity/protocols/oauth2/scopes#calendar) |
